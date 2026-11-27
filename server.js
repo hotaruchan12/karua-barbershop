@@ -452,14 +452,13 @@ app.delete('/api/admin/:t/:id', peran('admin'), wrap((q, r) => { if (!T[q.params
 
 // ---- halaman + SEO (URL ramah, meta unik per halaman, sitemap, noindex) ----
 const META = {
-  '/': ['Karua Barbershop Makassar – Booking Online & Coba Model Rambut', 'Barbershop premium di Makassar. Booking capster tanpa antre, lihat harga dan promo, coba model rambut virtual sebelum datang.'],
+  '/': ['Karua Barbershop Makassar – Booking Online & AI Try-On Rambut', 'Barbershop premium di Makassar. Booking capster tanpa antre, lihat harga dan promo, coba model rambut virtual sebelum datang.'],
   '/layanan': ['Harga, Promo & Produk – Karua Barbershop Makassar', 'Cukur mulai Rp50.000, promo potongan Rp10.000 pukul 12.00–16.00, dan produk perawatan rambut di Karua Barbershop Makassar.'],
   '/galeri': ['Galeri Hasil Potongan – Karua Barbershop Makassar', 'Lihat hasil potongan rambut pria Karua Barbershop berdasarkan kategori gaya.'],
   '/capster': ['Profil Capster – Karua Barbershop Makassar', 'Kenali capster Karua Barbershop dan booking langsung capster pilihanmu.'],
-  '/coba-model': ['Coba Model Rambut Virtual – Karua Areum', 'Unggah foto atau pakai kamera untuk mencoba model rambut sebelum potong di Karua Barbershop Makassar.'],
-  '/virtual-tryon': ['Virtual Try-On AI – Coba Gaya Rambut Online | Karua Areum', 'Unggah foto wajah dan lihat pratinjau 12 gaya rambut pria dengan AI. Temukan gaya yang cocok, lalu booking capster Karua Barbershop Makassar.'],
+  '/virtual-tryon': ['Virtual Try-On AI – Coba Gaya Rambut Online | Karua Barbershop', 'Unggah foto wajah dan lihat pratinjau 12 gaya rambut pria dengan AI. Temukan gaya yang cocok, lalu booking capster Karua Barbershop Makassar.'],
   '/booking': ['Booking Online – Karua Barbershop Makassar', 'Pilih layanan, capster, tanggal, dan jam kosong. Dapatkan kode booking tanpa antre.'],
-  '/masuk': ['Masuk – Karua Areum', 'Masuk atau daftar akun Karua Areum.'], '/dashboard': ['Dashboard – Karua Areum', 'Dashboard Karua Areum.'] };
+  '/masuk': ['Masuk – Karua Barbershop', 'Masuk atau daftar akun Karua Barbershop.'], '/dashboard': ['Dashboard – Karua Barbershop', 'Dashboard Karua Barbershop.'] };
 const html = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
 // JS/CSS/HTML selalu divalidasi ulang (ETag -> 304 bila tidak berubah) supaya perubahan kode langsung terbaca browser.
 // Hanya gambar yang di-cache lama.
@@ -488,7 +487,7 @@ function dataUsaha() {
 }
 // Mengisi {{TITLE}}/{{DESC}}/{{URL}} dan menambah tag SEO yang belum ada di index.html (canonical, Open Graph, noindex, JSON-LD).
 function halaman(path) {
-  const ada = !!META[path], [t, d] = ada ? META[path] : ['Halaman tidak ditemukan | Karua Areum', 'Halaman tidak ditemukan.'], url = SITE + (ada ? path : '');
+  const ada = !!META[path], [t, d] = ada ? META[path] : ['Halaman tidak ditemukan | Karua Barbershop', 'Halaman tidak ditemukan.'], url = SITE + (ada ? path : '');
   let out = html.replace(/{{TITLE}}/g, () => escHtml(t)).replace(/{{DESC}}/g, () => escHtml(d)).replace(/{{URL}}/g, () => escHtml(url));
   const tambah = [];
   if (!/rel=["']canonical["']/.test(out) && ada) tambah.push(`<link rel="canonical" href="${escHtml(url)}">`);
@@ -507,4 +506,4 @@ app.use((err, q, r, n) => {
   if (!besar && !(err && err.status && err.status < 500)) console.error(err);
   r.status(besar ? 413 : (err && err.status && err.status < 500 ? err.status : 500)).json({ pesan: besar ? 'Ukuran data terlalu besar.' : (err && err.status && err.status < 500 ? 'Permintaan tidak valid.' : 'Terjadi kesalahan server.') });
 });
-app.listen(process.env.PORT || 3000, () => console.log('Karua Areum berjalan di ' + SITE));
+app.listen(process.env.PORT || 3000, () => console.log('Karua Barbershop berjalan di ' + SITE));

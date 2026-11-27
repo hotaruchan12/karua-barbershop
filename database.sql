@@ -1,4 +1,4 @@
--- Database MySQL Karua Areum | Import melalui phpMyAdmin
+-- Database MySQL Karua Barbershop | Import melalui phpMyAdmin
 
 CREATE TABLE IF NOT EXISTS users (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, nama VARCHAR(80) NOT NULL, email VARCHAR(120) NOT NULL UNIQUE, hp VARCHAR(16) NULL, hash VARCHAR(255) NULL, peran ENUM('pelanggan','capster','kasir','admin') NOT NULL DEFAULT 'pelanggan') ENGINE=InnoDB;
 CREATE TABLE IF NOT EXISTS layanan (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, nama VARCHAR(150) NOT NULL, harga INT NULL, keterangan TEXT NULL, kategori VARCHAR(30) NOT NULL DEFAULT 'Rambut', durasi INT NULL) ENGINE=InnoDB;

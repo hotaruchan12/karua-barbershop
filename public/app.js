@@ -35,11 +35,11 @@ const P = {}, A = {};
 const keunggulanHtml = () => [['💈', 'Pelayanan capster', 'Dua capster kami melayani dari konsultasi gaya sampai styling akhir. Hasil kerjanya bisa kamu lihat langsung di galeri.'],
   ['🛋️', 'Tempat yang nyaman', 'Nyaman untuk yang sedang dicukur maupun yang menunggu giliran.'],
   ['💆', 'Paket lengkap dengan pijat', 'Cukur, cuci, styling, lalu pijat. Paket favorit pelanggan; ada yang sampai hampir tertidur.'],
-  ['⏱️', 'Booking tanpa antre', 'Lihat capster dan jam yang kosong, pilih sendiri, lalu datang sesuai jadwal.']]
+  ['⏱️', 'Booking tanpa antri', 'Lihat capster dan jam yang kosong, pilih sendiri, lalu datang sesuai jadwal.']]
   .map(([i, j, t]) => `<div class="card"><h3>${i} ${j}</h3><p class="mut">${t}</p></div>`).join('');
 const caraBooking = () => [['Pilih layanan', 'Cukur, cukur dan cuci, paket dengan pijat, creambath, atau warna rambut.'],
   ['Pilih capster, tanggal, dan jam', 'Hanya jam yang masih kosong yang bisa dipilih, jadi jadwal tidak bentrok.'],
-  ['Coba model rambut (opsional)', 'Lihat gaya yang cocok lewat Virtual Try-On, lalu tulis di catatan booking.'],
+  ['Coba gaya rambut dengan AI (opsional)', 'Lihat gaya yang cocok lewat Virtual Try-On, lalu tulis di catatan booking.'],
   ['Bayar dan simpan kode booking', D.bayarOnline ? 'Bayar online atau bayar di tempat. Tunjukkan kode booking ke kasir saat datang.' : 'Bayar di tempat. Tunjukkan kode booking ke kasir saat datang.']]
   .map(([j, t], i) => `<div class="card"><h3>${i + 1}. ${j}</h3><p class="mut">${t}</p></div>`).join('');
 const lokasiHtml = () => { const s = D.pengaturan || {}, q = encodeURIComponent('Karua Barbershop ' + (s.alamat || 'Jl. Sultan Alauddin 2 No. 5, Makassar')),
@@ -49,8 +49,9 @@ const lokasiHtml = () => { const s = D.pengaturan || {}, q = encodeURIComponent(
 <p class="mut">Ikuti kami di ${ext(s.ig, 'Instagram')} dan ${ext(s.tiktok, 'TikTok')}</p></div>
 <div class="card" style="padding:0;overflow:hidden"><iframe title="Peta lokasi Karua Barbershop Makassar" src="https://www.google.com/maps?q=${q}&output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade" style="border:0;width:100%;min-height:300px;display:block"></iframe></div></div>`; };
 P['/'] = () => `<section class="hero"><span class="badge">Barbershop Premium · Makassar</span>
-<h1>Tampil rapi, <br>tanpa antre.</h1><p>Pilih capster, pilih jam, dan coba model rambut virtual sebelum datang. Buka setiap hari pukul 10.00–22.00.</p>
-<div class="row"><a class="btn" href="/booking" data-l>Booking Sekarang</a><a class="btn o" href="/coba-model" data-l>Coba Model Rambut</a><a class="btn o" href="/virtual-tryon" data-l>AI Try-On</a></div></section>
+<h1>More than <br>just a haircut.</h1><p>Pilih capster, pilih jam, dan coba model rambut virtual sebelum datang. Buka setiap hari pukul 10.00–22.00.</p>
+<div class="row"><a class="btn" href="/booking" data-l>Booking Sekarang</a><a class="btn o" href="/virtual-tryon" data-l>AI Try-On</a></div></section>
+<section class="strip" aria-label="Hasil potongan Karua Barbershop"><div class="strip-in"><figure><img src="/img/karya-1.jpg" alt="Hasil potongan fade dengan gaya pompadour di Karua Barbershop Makassar" loading="lazy"></figure><figure><img src="/img/karya-2.jpg" alt="Hasil potongan rapi side part di Karua Barbershop Makassar" loading="lazy"></figure><figure><img src="/img/karya-3.jpg" alt="Hasil potongan skin fade di Karua Barbershop Makassar" loading="lazy"></figure><figure><img src="/img/karya-4.jpg" alt="Hasil potongan crop dengan fade di Karua Barbershop Makassar" loading="lazy"></figure></div></section>
 <section class="wrap"><h2>Kenapa Karua Barbershop</h2><div class="grid">${keunggulanHtml()}</div></section>
 <section class="wrap" style="padding-top:0"><h2>Layanan &amp; harga</h2><div class="grid">${layananCards()}</div><p><a href="/layanan" data-l>Lihat harga, promo &amp; produk →</a></p></section>
 <section class="wrap" style="padding-top:0"><h2>Promo</h2><div class="grid">${promoCards()}</div></section>
@@ -71,37 +72,6 @@ P['/galeri'] = () => { const ks = ['Semua', ...new Set(D.galeri.map(g => g.kateg
 P['/capster'] = () => `<section class="wrap"><h1>Profil Capster</h1><div class="grid">${capsterCards()}</div></section>`;
 
 // --- Try-on ---
-P['/coba-model'] = () => `<section class="wrap"><h1>Coba Model Rambut</h1>
-<p class="note">⚠️ Ini hanya simulasi, bukan jaminan hasil akhir. Fotomu diproses di browser dan hanya tersimpan jika kamu menekan “Simpan”. Untuk hasil AI yang lebih realistis, coba <a href="/virtual-tryon" data-l>Virtual Try-On AI</a>.</p>
-<div class="tryon"><div><canvas id="cv" width="480" height="480"></canvas><video id="vid" autoplay playsinline hidden></video></div>
-<div class="form"><label>Unggah foto (JPG/PNG, maks. 5 MB)<input type="file" id="foto" accept="image/jpeg,image/png"></label>
-<button class="btn o" data-act="kamera">📷 Pakai kamera</button><button class="btn o" data-act="jepret" id="jepret" hidden>Ambil foto</button>
-<label>Bentuk wajah (untuk rekomendasi)<select id="bw"><option value="">Pilih bentuk wajah…</option><option value="oval">Oval</option><option value="bulat">Bulat</option><option value="persegi">Persegi</option><option value="lonjong">Lonjong</option></select></label>
-<p id="rek" class="note" hidden></p>
-<div><b>Model</b><div class="hairs">${D.model.map((m, i) => `<button data-act="model" data-i="${i}" title="${esc(m.nama)}"><img src="${esc(m.gambar)}" alt="${esc(m.nama)}"></button>`).join('')}</div></div>
-<label>Posisi horizontal<input type="range" id="tx" min="-200" max="200" value="0"></label><label>Posisi vertikal<input type="range" id="ty" min="-200" max="200" value="-60"></label>
-<label>Ukuran<input type="range" id="ts" min="20" max="200" value="90"></label>
-<div class="row"><button class="btn" data-act="simpan">Simpan ke dashboard</button> <button class="btn o" data-act="unduh">Unduh</button></div>
-<p class="mut">Setelah cocok, <a href="/booking" data-l>lanjut booking</a> dan sebutkan model pilihanmu.</p></div></div></section>`;
-let TO = { img: null, hair: null, stream: null };
-A['/coba-model'] = () => {
-  const cv = $('#cv'), c = cv.getContext('2d');
-  const draw = () => { c.fillStyle = '#faf7f0'; c.fillRect(0, 0, 480, 480);
-    if (TO.img) { const s = Math.max(480 / TO.img.width, 480 / TO.img.height), w = TO.img.width * s, h = TO.img.height * s; c.drawImage(TO.img, (480 - w) / 2, (480 - h) / 2, w, h); }
-    else { c.fillStyle = '#78716c'; c.font = '16px Inter'; c.textAlign = 'center'; c.fillText('Unggah foto atau pakai kamera', 240, 240); }
-    if (TO.hair) { const w = 2.4 * $('#ts').value, h = w * .6; c.drawImage(TO.hair, 240 - w / 2 + +$('#tx').value, 240 - h / 2 + +$('#ty').value, w, h); } };
-  A.redraw = draw; draw();
-  ['tx', 'ty', 'ts'].forEach(i => $('#' + i).oninput = draw);
-  $('#bw').onchange = e => { const v = e.target.value, bs = [...document.querySelectorAll('.hairs button')], rek = $('#rek');
-    bs.forEach(b => b.classList.remove('rec')); if (!v) { rek.hidden = true; return; }
-    const cocok = D.model.map((m, i) => [m, i]).filter(([m]) => (m.bentuk || '').split(',').map(x => x.trim()).includes(v));
-    cocok.forEach(([, i]) => bs[i].classList.add('rec')); rek.hidden = false;
-    rek.textContent = cocok.length ? `Rekomendasi untuk wajah ${v}: ${cocok.map(([m]) => m.nama).join(', ')}. Ini hanya saran umum; capster dapat menyesuaikan dengan bentuk kepala dan rambutmu.` : 'Belum ada rekomendasi untuk bentuk wajah ini. Coba model lain atau tanyakan ke capster.'; };
-  $('#foto').onchange = e => { const f = e.target.files[0]; if (!f) return;
-    if (!['image/jpeg', 'image/png'].includes(f.type) || f.size > 5e6) return toast('Gunakan JPG/PNG maksimal 5 MB.');
-    const im = new Image(); im.onload = () => { TO.img = im; draw(); }; im.src = URL.createObjectURL(f); };
-};
-
 // --- Virtual Try-On AI (Hugging Face Gradio) ---
 let VTO = { dataUrl: '', style: '', result: null, busy: false, error: '', history: [] };
 
@@ -121,7 +91,7 @@ const vtoResultHtml = () => {
   if (VTO.error) return `<div class="vto-error"><span>⚠️</span><b>Belum berhasil</b><p>${esc(VTO.error)}</p><button class="btn o" data-act="vto-generate">Coba lagi</button></div>`;
   if (!VTO.result) return `<div class="vto-result-empty"><span>✨</span><b>Hasil AI muncul di sini</b><p>Unggah foto, pilih gaya, lalu tekan “Coba gaya ini”.</p></div>`;
   const r = VTO.result;
-  return `<div class="vto-result-head"><div><span class="vto-kicker">Hasil AI</span><h3>${esc(r.gaya_nama)}</h3></div><span class="vto-provider">${r.provider === 'fallback' ? 'Model AI alternatif' : 'HairFastGAN'}</span></div>
+  return `<div class="vto-result-head"><div><span class="vto-kicker">Hasil AI</span><h3>${esc(r.gaya_nama)}</h3></div><span class="vto-provider">${r.provider === 'gemini' ? 'Gemini AI' : r.provider === 'qwen' ? 'Qwen Image Edit' : r.provider === 'fallback' ? 'Model AI alternatif' : 'HairFastGAN'}</span></div>
   ${r.catatan ? `<p class="vto-note">${esc(r.catatan)}</p>` : ''}
   <div class="vto-compare">
     <img class="vto-before" src="${VTO.dataUrl}" alt="Sebelum">
@@ -292,7 +262,7 @@ P['/booking'] = async () => { const q = new URLSearchParams(location.search);
   const gayaRef = q.get('gaya') ? (D.vto || []).find(s => s.slug === q.get('gaya')) : null;
   const catatanRef = gayaRef ? 'Acuan gaya: ' + gayaRef.nama : '';
   const kats = ['Semua', ...new Set(D.layanan.map(l => l.kategori || 'Rambut'))];
-  return `<section class="bk-hero"><div class="wrap"><p class="eyebrow">Booking / Karua Areum Makassar</p><h1>Waktunya tampil<br>lebih berkarakter.</h1>
+  return `<section class="bk-hero"><div class="wrap"><p class="eyebrow">Booking / Karua Barbershop Makassar</p><h1>Waktunya tampil<br>lebih berkarakter.</h1>
 <p class="mut">Pilih layanan, tentukan jadwal, dan biarkan kami merapikan harimu.</p>
 <div class="bk-steps"><span class="on"><i>01</i> Layanan</span><span><i>02</i> Jadwal</span><span><i>03</i> Konfirmasi</span></div></div></section>
 <section class="wrap bk-layout"><div class="bk-main">${U ? '' : '<p class="note"><b>Masuk dulu</b>Silakan <a href="/masuk?next=${encodeURIComponent(location.pathname + location.search)}" data-l>masuk atau daftar</a> agar booking tersimpan di dashboard.</p>'}
@@ -348,7 +318,7 @@ A['/masuk'] = () => { if (D.firebase) { fbMuat().catch(() => toast('Gagal memuat
 // --- Dashboard ---
 const FLD = { layanan: [['nama', 'Nama'], ['harga', 'Harga (kosongkan jika menyesuaikan)'], ['keterangan', 'Keterangan'], ['kategori', 'Kategori (Rambut atau Perawatan)'], ['durasi', 'Perkiraan durasi (menit, opsional)']], promo: [['judul', 'Judul'], ['deskripsi', 'Deskripsi']],
   produk: [['nama', 'Nama'], ['deskripsi', 'Deskripsi']], galeri: [['judul', 'Judul'], ['kategori', 'Kategori'], ['foto', 'Foto (URL atau unggah)']],
-  model_rambut: [['nama', 'Nama model'], ['gambar', 'Gambar PNG/SVG transparan (URL atau unggah)'], ['bentuk', 'Cocok untuk wajah (oval,bulat,persegi,lonjong)']], capster: [['nama', 'Nama'], ['keahlian', 'Keahlian'], ['pengalaman', 'Pengalaman'], ['foto', 'Foto (URL atau unggah)'], ['aktif', 'Aktif (1/0)']] };
+  capster: [['nama', 'Nama'], ['keahlian', 'Keahlian'], ['pengalaman', 'Pengalaman'], ['foto', 'Foto (URL atau unggah)'], ['aktif', 'Aktif (1/0)']] };
 const buktiBtn = x => x.status === 'berhasil' ? `<button class="btn s o" data-act="bukti" data-id="${x.id}">bukti</button>` : '';
 const trxTable = (rows, bukti = false) => `<div class="tw"><table><tr><th>Waktu</th><th>Kode</th><th>Pelanggan / Layanan</th><th>Metode</th><th>Total</th><th>Status</th>${bukti ? '<th></th>' : ''}</tr>${rows.length ? rows.map(x => `<tr><td>${esc((x.paid_at || x.created_at || '').slice(5, 16))}</td><td>${esc(x.kode_booking || x.kode_order)}</td><td>${esc(x.nama_pelanggan)}<br><small class="mut">${esc(x.layanan)}</small></td><td>${esc(x.metode)}${x.kembalian != null && x.metode === 'tunai' ? `<br><small class="mut">kembali ${rp(x.kembalian)}</small>` : ''}</td><td>${rp(x.total)}</td><td><span class="st ${x.status === 'berhasil' ? 'dikonfirmasi' : x.status === 'menunggu' ? '' : 'batal'}">${esc(x.status)}</span></td>${bukti ? `<td>${buktiBtn(x)}</td>` : ''}</tr>`).join('') : `<tr><td colspan="${bukti ? 7 : 6}" class="mut">Belum ada transaksi.</td></tr>`}</table></div>`;
 let rekapData = null;
@@ -359,7 +329,7 @@ const buktiHtml = x => { const baris = (k, v) => `<tr><td>${k}</td><td>${v}</td>
   return `<!doctype html><meta charset="utf-8"><title>Bukti pembayaran ${esc(kode)}</title><style>body{font:14px Inter,Arial,sans-serif;color:#1c1917;max-width:380px;margin:24px auto;padding:0 16px}h1{font-size:18px;margin:0}small{color:#666}table{width:100%;border-collapse:collapse}td{padding:4px 0;vertical-align:top}td:last-child{text-align:right}hr{border:0;border-top:1px dashed #999;margin:12px 0}.t td{font-weight:700;font-size:16px}.l{display:inline-block;border:2px solid #15803d;color:#15803d;padding:2px 10px;border-radius:6px;font-weight:700;margin-top:8px}button{margin-top:16px;padding:8px 14px}@media print{button{display:none}}</style>
 <h1>Karua Barbershop</h1><small>${esc(x.alamat)}</small><hr><div class="l">LUNAS</div><hr><table>${baris('No. transaksi', esc(x.kode_order))}${x.kode_booking ? baris('Kode booking', esc(x.kode_booking)) : ''}${baris('Tanggal', esc((x.paid_at || x.created_at || '').slice(0, 16)))}${baris('Pelanggan', esc(x.nama_pelanggan))}${baris('Layanan', esc(x.layanan))}${baris('Metode', esc(x.metode))}${x.metode === 'tunai' && x.uang_diterima != null ? baris('Uang diterima', rp(x.uang_diterima)) + baris('Kembalian', rp(x.kembalian || 0)) : ''}</table><hr><table class="t">${baris('Total', rp(x.total))}</table><hr><small>Terima kasih sudah mempercayakan rambutmu kepada kami. Simpan bukti ini sebagai tanda pembayaran.</small><br><button id="cetak">Cetak / simpan PDF</button>`; };
 function cetakRekap() { if (!rekapData) return toast('Tampilkan rekap dulu.'); const w = window.open('', '_blank'); if (!w) return toast('Izinkan pop-up untuk mencetak.');
-  w.document.write(`<!doctype html><meta charset="utf-8"><title>Rekap transaksi Karua Areum</title><style>body{font:13px Inter,Arial,sans-serif;color:#1c1917;padding:24px}table{width:100%;border-collapse:collapse;margin:8px 0}th,td{text-align:left;padding:6px;border-bottom:1px solid #ddd}h1{font-size:20px}</style><h1>Karua Barbershop – Rekap Transaksi</h1>${rekapHtml(rekapData.rk, rekapData.tr)}${rekapData.rb ? rekapBookingHtml(rekapData.rb) : ''}`);
+  w.document.write(`<!doctype html><meta charset="utf-8"><title>Rekap transaksi Karua Barbershop</title><style>body{font:13px Inter,Arial,sans-serif;color:#1c1917;padding:24px}table{width:100%;border-collapse:collapse;margin:8px 0}th,td{text-align:left;padding:6px;border-bottom:1px solid #ddd}h1{font-size:20px}</style><h1>Karua Barbershop – Rekap Transaksi</h1>${rekapHtml(rekapData.rk, rekapData.tr)}${rekapData.rb ? rekapBookingHtml(rekapData.rb) : ''}`);
   w.document.close(); w.focus(); w.print(); }
 const kasirPanel = async () => { const tgl = kasirPanel.t || today(), [bk, lb, tr] = await Promise.all([api('/api/booking?tanggal=' + tgl), api('/api/libur'), api(`/api/transaksi?dari=${tgl}&sampai=${tgl}`)]);
   const msg = kasirPanel.msg; kasirPanel.msg = '';
@@ -380,7 +350,7 @@ ${D.promoAturan && D.promoAturan.potongan > 0 ? `<label><span><input type="check
 <p>${lb.map(l => `<span class="st">${esc(l.nama)} · ${esc(l.tanggal)} <a href="#" data-act="hapuslibur" data-c="${l.id_capster}" data-t="${esc(l.tanggal)}">✕</a></span> `).join('')}</p>`; };
 const adminPanel = async () => { const [r, semuaCapster] = await Promise.all([api('/api/ringkasan'), api('/api/admin/capster')]), t = Object.keys(FLD);
   const form = k => `<form class="form" data-form="crud" data-t="${k}"><input type="hidden" name="_id">${FLD[k].map(([n, l]) => `<label>${l}<input name="${n}">${['foto', 'gambar'].includes(n) ? '<input type="file" accept="image/png,image/jpeg,image/webp" data-up>' : ''}</label>`).join('')}<button class="btn s">Simpan</button></form>`;
-  const items = k => (k === 'model_rambut' ? D.model : k === 'capster' ? semuaCapster : D[k]).map(x => `<p>${esc(x.nama || x.judul)} <button class="btn s o" data-act="edit" data-t="${k}" data-row="${esc(JSON.stringify(x))}">ubah</button> <button class="btn s o" data-act="hapus" data-t="${k}" data-id="${x.id}">hapus</button></p>`).join('');
+  const items = k => (k === 'capster' ? semuaCapster : D[k]).map(x => `<p>${esc(x.nama || x.judul)} <button class="btn s o" data-act="edit" data-t="${k}" data-row="${esc(JSON.stringify(x))}">ubah</button> <button class="btn s o" data-act="hapus" data-t="${k}" data-id="${x.id}">hapus</button></p>`).join('');
   const P_ = D.pengaturan;
   return `<div class="grid"><div class="card"><b>${r.hariIni}</b><br>Booking hari ini</div><div class="card"><b>${r.menunggu}</b><br>Menunggu konfirmasi</div><div class="card"><b>${r.selesai}</b><br>Selesai</div><div class="card"><b>${r.total}</b><br>Total booking</div><div class="card"><b>${rp(r.omzetHariIni)}</b><br>Pemasukan hari ini</div></div>
 <h2 style="margin-top:30px">Kelola konten</h2>${t.map(k => `<details><summary>${k.replace('_', ' ')}</summary>${items(k)}${form(k)}</details>`).join('')}
@@ -451,12 +421,6 @@ const ACT = {
     U = await api('/api/firebase', 'POST', { idToken }); FB.lib.signOut(FB.auth).catch(() => {}); // sesi dipegang server; sesi Firebase di browser tidak dipakai
     await refreshCsrf(); nav(); go(lanjut()); },
   keluar: async () => { await api('/api/keluar', 'POST'); U = null; await refreshCsrf(); nav(); go('/'); },
-  model: e => { document.querySelectorAll('.hairs button').forEach(b => b.classList.remove('on')); e.classList.add('on'); const im = new Image(); im.onload = () => { TO.hair = im; A.redraw(); }; im.src = D.model[e.dataset.i].gambar; },
-  kamera: async () => { try { TO.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } }); $('#vid').srcObject = TO.stream; $('#vid').hidden = false; $('#jepret').hidden = false; } catch { toast('Kamera tidak dapat diakses. Gunakan unggah foto.'); } },
-  jepret: () => { const v = $('#vid'), t = document.createElement('canvas'); t.width = v.videoWidth; t.height = v.videoHeight; t.getContext('2d').drawImage(v, 0, 0);
-    const im = new Image(); im.onload = () => { TO.img = im; A.redraw(); }; im.src = t.toDataURL('image/jpeg', .9); TO.stream.getTracks().forEach(x => x.stop()); v.hidden = true; $('#jepret').hidden = true; },
-  unduh: () => { const a = document.createElement('a'); a.download = 'karua-tryon.jpg'; a.href = $('#cv').toDataURL('image/jpeg', .85); a.click(); },
-  simpan: async () => { if (!U || U.peran !== 'pelanggan') return toast('Masuk sebagai pelanggan untuk menyimpan.'); try { toast((await api('/api/tryon', 'POST', { gambar: $('#cv').toDataURL('image/jpeg', .7) })).pesan); } catch (e) { toast(e.message); } },
   status: async e => { await api('/api/booking/' + e.dataset.id, 'PATCH', { status: e.dataset.v }); route(); },
   ubah: async e => { const t = prompt('Tanggal baru (YYYY-MM-DD):'); if (!t) return; const j = prompt('Jam baru (mis. 14:00):'); if (!j) return;
     try { await api('/api/booking/' + e.dataset.id, 'PATCH', { tanggal: t, jam: j }); route(); } catch (x) { toast(x.message); } },
@@ -485,7 +449,7 @@ const FORM = {
     $('#hasil').scrollIntoView({ block: 'center', behavior: 'smooth' }); A['/booking'](); },
   bayar: async d => { const r = await api('/api/transaksi', 'POST', d); kasirPanel.msg = `Pembayaran ${rp(r.total)} tercatat (${r.kode_order}).` + (r.kembalian != null ? ` Kembalian: ${rp(r.kembalian)}.` : '') + (r.potongan ? ` Potongan promo ${rp(r.potongan)} sudah diterapkan.` : ''); route(); },
   rekap: async (d, f) => { const qs = `dari=${d.dari}&sampai=${d.sampai}`; const [rk, tr, rb] = await Promise.all([api(`/api/rekap?${qs}&periode=${d.periode}`), api(`/api/transaksi?${qs}`), api(`/api/rekap/booking?${qs}`)]);
-    rekapData = { rk, tr, rb }; $('#rekap').innerHTML = rekapHtml(rk, tr, true) + rekapBookingHtml(rb) + `<p class="no-print"><a class="btn s" href="/api/transaksi/ekspor?${qs}" download>Unduh Excel (CSV)</a> <button type="button" class="btn s o" data-act="cetak">Cetak / simpan PDF</button></p>`; },
+    rekapData = { rk, tr, rb }; $('#rekap').innerHTML = rekapHtml(rk, tr, true) + rekapBookingHtml(rb) + `<p class="no-print"><a class="btn s" href="/api/transaksi/ekspor?${qs}" download>Unduh Excel (CSV)</a> <button type="button" class="btn s o" data-act="cetak">Cetak / simpan PDF</button></p>`; if (window.renderRekapCharts) window.renderRekapCharts(rk, tr, rb); },
   cek: async d => { try { const r = await api('/api/booking/kode/' + encodeURIComponent(d.kode)); $('#cekhasil').innerHTML = `<div class="note">${esc(r.layanan)} dengan ${esc(r.capster)} · ${esc(r.tanggal)} ${esc(r.jam)} · <span class="st ${esc(r.status)}">${esc(r.status)}</span></div>`; } catch (e) { $('#cekhasil').innerHTML = `<div class="note">${esc(e.message)}</div>`; } },
   manual: async d => { await api('/api/booking', 'POST', d); toast('Booking ditambahkan.'); route(); },
   libur: async d => { await api('/api/libur', 'POST', d); route(); },
@@ -515,6 +479,6 @@ document.addEventListener('submit', async e => { const n = e.target.dataset.form
   await refreshCsrf(); [D, U] = await Promise.all([api('/api/publik'), api('/api/saya')]);
   const s = D.pengaturan; $('#fwa').href = 'https://wa.me/' + s.wa; $('#fmap').href = s.maps;
   $('#foot').innerHTML = `<div class="ft"><div><a href="/" data-l class="logo">KARUA <span>AREUM</span></a><div class="ft-l"><a href="/booking" data-l>Booking</a><a href="https://wa.me/${esc(s.wa)}" target="_blank" rel="noopener">WhatsApp</a><a href="${esc(s.maps)}" target="_blank" rel="noopener">Lokasi</a><a href="${esc(s.ig)}" target="_blank" rel="noopener">Instagram</a><a href="${esc(s.tiktok)}" target="_blank" rel="noopener">TikTok</a></div>
-<p class="ft-c">${esc(s.alamat)} · Buka setiap hari 10.00–22.00</p><p class="ft-c">© 2026 Karua Areum · Makassar</p></div><p class="ft-tag">Barbershop di Makassar.<br>Rapi untuk setiap cerita.</p></div>`;
+<p class="ft-c">${esc(s.alamat)} · Buka setiap hari 10.00–22.00</p><p class="ft-c">© 2026 Karua Barbershop · Makassar</p></div><p class="ft-tag">Barbershop di Makassar.<br>Rapi untuk setiap cerita.</p></div>`;
   nav(); route();
 })();

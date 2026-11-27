@@ -5,7 +5,7 @@ const db = new MySQL({
   port: Number(process.env.DB_PORT || 3306),
   user: process.env.DB_USER || 'root',
   password: process.env.DB_PASSWORD || '',
-  database: process.env.DB_NAME || 'karua_areum',
+  database: process.env.DB_NAME || 'karua_barbershop',
   charset: 'utf8mb4',
   dateStrings: true
 });

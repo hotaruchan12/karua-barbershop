@@ -1,7 +1,7 @@
 {
-  "name": "karua-areum",
+  "name": "karua-barbershop",
   "version": "1.0.0",
-  "description": "Karua Areum: Virtual Hair Try-On dan Reservasi Online Karua Barbershop",
+  "description": "Karua Barbershop: Virtual Hair Try-On dan Reservasi Online Karua Barbershop",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

@@ -1,12 +1,12 @@
-# Karua Areum — MySQL Edition
+# Karua Barbershop — MySQL Edition
 
 Website booking online dan virtual hair try-on Karua Barbershop (Node.js + Express + MySQL).
 
 ## Persiapan database dengan XAMPP
 1. Jalankan Apache dan MySQL dari XAMPP.
 2. Buka `http://localhost/phpmyadmin`.
-3. Pilih menu **Import**, unggah file `database.sql`, lalu klik **Import/Kirim**. File ini membuat database `karua_areum` beserta seluruh tabel.
-4. Salin `.env.example` menjadi `.env`. Untuk XAMPP standar, DB_HOST `127.0.0.1`, DB_PORT `3306`, DB_USER `root`, DB_PASSWORD kosong, DB_NAME `karua_areum`.
+3. Pilih menu **Import**, unggah file `database.sql`, lalu klik **Import/Kirim**. File ini membuat database `karua_barbershop` beserta seluruh tabel.
+4. Salin `.env.example` menjadi `.env`. Untuk XAMPP standar, DB_HOST `127.0.0.1`, DB_PORT `3306`, DB_USER `root`, DB_PASSWORD kosong, DB_NAME `karua_barbershop`.
 5. Ganti `SESSION_SECRET` dan `SEED_PASSWORD` di `.env` sebelum menjalankan website.
 
 ## Menjalankan website
