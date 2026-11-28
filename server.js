@@ -3,8 +3,8 @@ const express = require('express'), session = require('express-session'), helmet
   rateLimit = require('express-rate-limit'), bcrypt = require('bcryptjs'), crypto = require('crypto'),
   fs = require('fs'), path = require('path'), db = require('./db'), vto = require('./vto'), bayar = require('./pembayaran'), fbAuth = require('./firebase-auth'), promo = require('./promo');
 const MySQLStore = require('express-mysql-session')(session);
-
-const sessionStore = new MySQLStore({
+const mysql = require('mysql2/promise');
+const sessionConnection = mysql.createPool({
   host: process.env.DB_HOST || '127.0.0.1',
   port: Number(process.env.DB_PORT || 3306),
   user: process.env.DB_USER || 'root',
@@ -16,7 +16,12 @@ const sessionStore = new MySQLStore({
     ? { minVersion: 'TLSv1.2' }
     : undefined,
 
+  waitForConnections: true,
   connectionLimit: 1,
+  connectTimeout: 20000
+});
+
+const sessionStore = new MySQLStore({
   clearExpired: false,
   expiration: 864e5,
 
@@ -28,7 +33,7 @@ const sessionStore = new MySQLStore({
       data: 'data'
     }
   }
-});
+}, sessionConnection);
 
 const sessionReady = sessionStore.onReady();
 
