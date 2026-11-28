@@ -2,6 +2,39 @@ require('dotenv').config();
 const express = require('express'), session = require('express-session'), helmet = require('helmet'),
   rateLimit = require('express-rate-limit'), bcrypt = require('bcryptjs'), crypto = require('crypto'),
   fs = require('fs'), path = require('path'), db = require('./db'), vto = require('./vto'), bayar = require('./pembayaran'), fbAuth = require('./firebase-auth'), promo = require('./promo');
+const MySQLStore = require('express-mysql-session')(session);
+
+const sessionStore = new MySQLStore({
+  host: process.env.DB_HOST || '127.0.0.1',
+  port: Number(process.env.DB_PORT || 3306),
+  user: process.env.DB_USER || 'root',
+  password: process.env.DB_PASSWORD || '',
+  database: process.env.DB_NAME || 'karua_barbershop',
+
+  ssl: process.env.DB_HOST &&
+       !['127.0.0.1', 'localhost'].includes(process.env.DB_HOST)
+    ? { minVersion: 'TLSv1.2' }
+    : undefined,
+
+  connectionLimit: 1,
+  clearExpired: false,
+  expiration: 864e5,
+
+  schema: {
+    tableName: 'karua_sessions',
+    columnNames: {
+      session_id: 'session_id',
+      expires: 'expires',
+      data: 'data'
+    }
+  }
+});
+
+const sessionReady = sessionStore.onReady();
+
+sessionReady
+  .then(() => console.log('MySQL session store siap.'))
+  .catch(err => console.error('MySQL session store gagal:', err.message));
 const app = express(), PROD = process.env.NODE_ENV === 'production', GID = process.env.GOOGLE_CLIENT_ID, SITE = process.env.SITE_URL || 'http://localhost:3000';
 const JAM = [...Array(12)].map((_, i) => String(10 + i).padStart(2, '0') + ':00'); // 10.00 - 21.00 (tutup 22.00)
 const STATUS = ['menunggu', 'dikonfirmasi', 'selesai', 'batal'];
@@ -23,9 +56,27 @@ app.use(helmet({ crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' }
   connectSrc: ["'self'", 'https://accounts.google.com', 'https://*.googleapis.com'],
   frameSrc: ['https://accounts.google.com', 'https://www.google.com', 'https://*.firebaseapp.com', 'https://*.web.app', ...(FB_DOMAIN ? [FB_DOMAIN] : [])] } } }));
 app.use(express.json({ limit: '3mb' }));
-app.use(session({ name: 'karua.sid', secret: process.env.SESSION_SECRET || 'dev-saja', resave: false, saveUninitialized: false,
-  cookie: { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', maxAge: 864e5 } }));
-
+app.use((q, r, n) => {
+  sessionReady
+    .then(() => n())
+    .catch(err => {
+      console.error('Session store belum siap:', err.message);
+      r.status(503).json({ pesan: 'Layanan sesi sementara tidak tersedia.' });
+    });
+});
+app.use(session({
+  name: 'karua.sid',
+  secret: process.env.SESSION_SECRET || 'dev-saja',
+  store: sessionStore,
+  resave: false,
+  saveUninitialized: false,
+  cookie: {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    maxAge: 864e5
+  }
+}));
 // ---- helper ----
 const wrap = f => (q, r) => {
   const fail = e => {
