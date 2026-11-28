@@ -1,5 +1,6 @@
 require('dotenv').config();
 const MySQL = require('sync-mysql');
+
 const db = new MySQL({
   host: process.env.DB_HOST || '127.0.0.1',
   port: Number(process.env.DB_PORT || 3306),
@@ -7,7 +8,13 @@ const db = new MySQL({
   password: process.env.DB_PASSWORD || '',
   database: process.env.DB_NAME || 'karua_barbershop',
   charset: 'utf8mb4',
-  dateStrings: true
+  dateStrings: true,
+
+  // Aktifkan TLS untuk database cloud, tetapi tidak untuk localhost.
+  ssl: process.env.DB_HOST &&
+       !['127.0.0.1', 'localhost'].includes(process.env.DB_HOST)
+    ? { minVersion: 'TLSv1.2' }
+    : undefined
 });
 // Adapter keeps the existing synchronous API used by the Express routes.
 const originalPrepare = db.query.bind(db);
