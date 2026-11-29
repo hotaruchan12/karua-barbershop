@@ -36,17 +36,6 @@ const PRIMARY_COOLDOWN = Math.max(0, Number(process.env.VTO_PRIMARY_COOLDOWN_MS 
 const MAX_UPLOAD_MB = Math.max(1, Math.min(20, Number(process.env.VTO_MAX_UPLOAD_MB || 2)));
 const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
 const ALIGN = /^(1|true|yes)$/i.test(process.env.VTO_ALIGN || '');
-// Provider edit-gambar gratis (Space Gradio Qwen-Image-Edit multi-gambar). Kosongkan ID & URL untuk mematikan.
-const EDIT_SPACE = (process.env.VTO_EDIT_SPACE_ID === undefined ? 'zerogpu-aoti/Qwen-Image-Edit-Multi-Image' : process.env.VTO_EDIT_SPACE_ID).trim();
-const EDIT_URL = (process.env.VTO_EDIT_SPACE_URL || '').trim();
-const EDIT_ENDPOINT = (process.env.VTO_EDIT_ENDPOINT || '/infer').trim();
-const EDIT_STEPS = Math.max(4, Math.min(28, Number(process.env.VTO_EDIT_STEPS || 8)));
-const EDIT_TIMEOUT = Number(process.env.VTO_EDIT_TIMEOUT_MS || 150000);
-const EDIT_COOLDOWN = Math.max(0, Number(process.env.VTO_EDIT_COOLDOWN_MS || 120000));
-// Provider Gemini (model gambar generatif; mengedit foto asli, wajah tetap sama).
-const GEMINI_KEY = (process.env.GEMINI_API_KEY || '').trim();
-const GEMINI_MODEL = (process.env.GEMINI_MODEL || 'gemini-2.5-flash-image').trim();
-const GEMINI_TIMEOUT = Number(process.env.GEMINI_TIMEOUT_MS || 90000);
 
 class VtoError extends Error {
   constructor(status, pesan) {
@@ -341,119 +330,9 @@ async function runFallback(face, style) {
   return { ...file, provider: 'fallback' };
 }
 
-
-/**
- * Provider edit-gambar gratis: Space Gradio Qwen-Image-Edit (multi-gambar, ZeroGPU).
- * Gambar 1 = foto pelanggan, gambar 2 = referensi gaya; diminta mengganti hanya gaya rambut.
- * infer(input_images[gallery], prompt, seed, randomize_seed, guidance, steps, rewrite_prompt)
- * Token HF_TOKEN (akun gratis) sangat disarankan agar kuota ZeroGPU lebih besar.
- */
-const EDIT_PROMPT = (nama, deskripsi) =>
-  `Change the hairstyle of the person in image 1 to the haircut shown in image 2 (${nama}: ${deskripsi}). ` +
-  'Copy the cut, length, fade, texture and styling from image 2. ' +
-  'Keep the person in image 1 exactly the same: face, identity, skin tone, facial hair, expression, head angle, clothing and background. ' +
-  'Keep natural hair color. Photorealistic, natural hairline blending. Do not add text or other people.';
-
-let editDownUntil = 0;
-
-async function runQwenEdit(face, style) {
-  const app = await connect(EDIT_URL || EDIT_SPACE, 'Qwen-Image-Edit');
-  const faceBlob = new Blob([face.buffer], { type: face.mime });
-  const refBlob = new Blob([readReference(style)], { type: 'image/jpeg' });
-  const output = await call(
-    app,
-    EDIT_ENDPOINT,
-    [
-      [{ image: faceBlob, caption: null }, { image: refBlob, caption: null }],
-      EDIT_PROMPT(style.nama, style.deskripsi),
-      0, true, 1.0, EDIT_STEPS, false,
-    ],
-    EDIT_TIMEOUT,
-    'qwen-edit'
-  );
-  const image = Array.isArray(output) ? output[0] : null;
-  if (!image) throw new VtoError(502, 'Layanan AI tidak mengembalikan hasil.');
-  const file = await fetchFile(image, app);
-  return { ...file, provider: 'qwen' };
-}
-
-/**
- * Provider Gemini (Google AI Studio / Generative Language API).
- * Mengirim foto pelanggan + foto referensi gaya, meminta model mengganti HANYA gaya rambut.
- * Kunci API hanya dibaca di server. Model dapat diganti lewat GEMINI_MODEL.
- */
-const GEMINI_PROMPT = (nama, deskripsi) =>
-  `You are a professional barber's virtual try-on tool. The FIRST image is the customer's photo. The SECOND image is a reference of the haircut "${nama}" (${deskripsi}). ` +
-  'Edit the first photo so the customer has exactly this haircut: same cut, length, fade, texture and styling as the reference. ' +
-  'Keep everything else IDENTICAL to the first photo: the same face, identity, facial features, skin tone, facial hair, expression, head angle, clothing, background, lighting and framing. ' +
-  "Keep the customer's natural hair color unless the reference clearly requires otherwise. " +
-  'Blend the hairline naturally and make the result photorealistic, as if the customer really got this haircut. ' +
-  'Do not add text, watermarks, or other people. Return only the edited image.';
-
-async function runGemini(face, style) {
-  if (!GEMINI_KEY) throw new VtoError(503, 'Kunci API Gemini belum diisi.');
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`;
-  const body = {
-    contents: [{
-      role: 'user',
-      parts: [
-        { text: GEMINI_PROMPT(style.nama, style.deskripsi) },
-        { inline_data: { mime_type: face.mime, data: face.buffer.toString('base64') } },
-        { inline_data: { mime_type: 'image/jpeg', data: readReference(style).toString('base64') } },
-      ],
-    }],
-    generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
-  };
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), GEMINI_TIMEOUT);
-  let response;
-  try {
-    response = await fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': GEMINI_KEY },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-  } catch (error) {
-    if (error && error.name === 'AbortError') throw new VtoError(504, 'Proses AI melebihi batas waktu. Silakan coba lagi.');
-    throw translateError(error);
-  } finally {
-    clearTimeout(timer);
-  }
-
-  let json = null;
-  try { json = await response.json(); } catch { /* ignore */ }
-  if (!response.ok) {
-    const msg = json && json.error && json.error.message ? json.error.message : `HTTP ${response.status}`;
-    console.warn(`[VTO] Gemini error ${response.status}: ${msg}`);
-    if (response.status === 429) throw new VtoError(503, 'Layanan AI sedang sibuk atau kuota habis. Coba lagi beberapa saat.');
-    if (response.status === 400 || response.status === 403 || response.status === 404) {
-      throw new VtoError(502, 'Layanan AI menolak permintaan. Admin: periksa GEMINI_API_KEY dan GEMINI_MODEL.');
-    }
-    throw new VtoError(502, 'Layanan AI gagal memproses foto. Silakan coba lagi.');
-  }
-
-  const cand = json && Array.isArray(json.candidates) ? json.candidates[0] : null;
-  const parts = (cand && cand.content && cand.content.parts) || [];
-  const img = parts.map((p) => p.inlineData || p.inline_data).find((d) => d && d.data);
-  if (!img) {
-    const blocked = (json && json.promptFeedback && json.promptFeedback.blockReason) || (cand && cand.finishReason);
-    console.warn('[VTO] Gemini tanpa gambar:', blocked || 'tidak ada alasan');
-    throw new VtoError(502, 'AI tidak dapat memproses foto ini. Gunakan foto wajah yang jelas, menghadap kamera, tanpa topi.');
-  }
-  const mime = String(img.mimeType || img.mime_type || 'image/png').toLowerCase();
-  if (!/^image\/(png|jpeg|webp)$/.test(mime)) throw new VtoError(502, 'Hasil AI bukan gambar yang didukung.');
-  const buffer = Buffer.from(img.data, 'base64');
-  if (buffer.length < 100 || buffer.length > 12 * 1024 * 1024) throw new VtoError(502, 'Ukuran hasil AI tidak wajar.');
-  return { buffer, mime, provider: 'gemini' };
-}
-
 /**
  * Menjalankan provider sesuai VTO_PROVIDER.
- * auto     : Gemini (bila GEMINI_API_KEY terisi), lalu Qwen-Image-Edit (gratis), lalu HairFastGAN, lalu fallback (default)
- * gemini   : hanya Gemini
- * qwen     : hanya Qwen-Image-Edit (gratis)
+ * auto     : HairFastGAN lalu fallback bila gagal (default)
  * hairfastgan : hanya HairFastGAN
  * fallback : hanya fallback
  *
@@ -464,16 +343,10 @@ let primaryDownUntil = 0;
 
 async function generate({ face, style }) {
   const tasks = [];
-  if (GEMINI_KEY && (PROVIDER === 'auto' || PROVIDER === 'gemini')) {
-    tasks.push(['gemini', runGemini]);
-  }
-  if ((EDIT_SPACE || EDIT_URL) && (PROVIDER === 'qwen' || (PROVIDER === 'auto' && Date.now() >= editDownUntil))) {
-    tasks.push(['qwen', runQwenEdit]);
-  }
-  if (PROVIDER !== 'gemini' && PROVIDER !== 'qwen' && PROVIDER !== 'fallback' && (PROVIDER !== 'auto' || Date.now() >= primaryDownUntil)) {
+  if (PROVIDER !== 'fallback' && (PROVIDER !== 'auto' || Date.now() >= primaryDownUntil)) {
     tasks.push(['hairfastgan', runHairFastGan]);
   }
-  if (PROVIDER !== 'gemini' && (PROVIDER === 'fallback' || PROVIDER === 'auto') && (FALLBACK_SPACE || FALLBACK_URL)) {
+  if ((PROVIDER === 'fallback' || PROVIDER === 'auto') && (FALLBACK_SPACE || FALLBACK_URL)) {
     tasks.push(['fallback', runFallback]);
   }
   if (!tasks.length) {
@@ -481,24 +354,20 @@ async function generate({ face, style }) {
   }
 
   let lastError;
-  let firstError;
   for (const [name, runner] of tasks) {
     try {
       const result = await runner(face, style);
       if (name === 'hairfastgan') primaryDownUntil = 0;
-      if (name === 'qwen') editDownUntil = 0;
       return { ...result, provider: name };
     } catch (error) {
       lastError = error;
-      if (!firstError) firstError = error;
-      if (name === 'qwen' && PROVIDER === 'auto' && EDIT_COOLDOWN > 0) editDownUntil = Date.now() + EDIT_COOLDOWN;
       if (name === 'hairfastgan' && PROVIDER === 'auto' && PRIMARY_COOLDOWN > 0) {
         primaryDownUntil = Date.now() + PRIMARY_COOLDOWN;
       }
       console.warn(`[VTO] Provider ${name} gagal: ${error.message}`);
     }
   }
-  throw firstError || lastError || new VtoError(503, 'Layanan AI tidak tersedia.');
+  throw lastError || new VtoError(503, 'Layanan AI tidak tersedia.');
 }
 
 function saveResult(buffer, mime, id) {
@@ -551,7 +420,7 @@ async function status() {
     checkSpace(PRIMARY_URL || PRIMARY_SPACE),
     (FALLBACK_SPACE || FALLBACK_URL) ? checkSpace(FALLBACK_URL || FALLBACK_SPACE) : Promise.resolve(null),
   ]);
-  const data = { provider: PROVIDER, qwen: (EDIT_SPACE || EDIT_URL) ? { id: EDIT_URL || EDIT_SPACE, cooldownMs: Math.max(0, editDownUntil - now) } : null, gemini: GEMINI_KEY ? { model: GEMINI_MODEL, configured: true } : { configured: false }, primary, fallback, align: ALIGN, primaryCooldownMs: Math.max(0, primaryDownUntil - now) };
+  const data = { provider: PROVIDER, primary, fallback, align: ALIGN, primaryCooldownMs: Math.max(0, primaryDownUntil - now) };
   statusCache = { at: now, data };
   return data;
 }
