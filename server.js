@@ -241,6 +241,22 @@ app.patch('/api/booking/:id', peran('kasir', 'admin'), wrap((q, r) => {
     return r.status(409).json({ pesan: 'Jam tersebut sudah terisi booking lain.' });
   db.prepare(`UPDATE booking SET ${s.join(',')} WHERE id=?`).run(...a, q.params.id); r.json({ pesan: 'ok' });
 }));
+// Capster hanya dapat menyelesaikan booking miliknya sendiri.
+app.patch('/api/booking/:id/selesai', peran('capster'), wrap((q, r) => {
+  const idUser = q.session.user.id;
+  const x = db.prepare(`
+    UPDATE booking
+    SET status='selesai'
+    WHERE id=?
+      AND id_capster=(SELECT id FROM capster WHERE id_user=?)
+      AND status='dikonfirmasi'
+  `).run(q.params.id, idUser);
+
+  x.changes
+    ? r.json({ pesan: 'Booking berhasil diselesaikan.' })
+    : r.status(409).json({ pesan: 'Booking tidak ditemukan, bukan jadwal Anda, atau belum dikonfirmasi.' });
+}));
+
 app.patch('/api/booking/:id/batal', peran('pelanggan'), wrap((q, r) => {
   const x = db.prepare("UPDATE booking SET status='batal' WHERE id=? AND id_pelanggan=? AND status IN('menunggu','dikonfirmasi') AND NOT EXISTS(SELECT 1 FROM transaksi WHERE id_booking=booking.id AND status='berhasil')").run(q.params.id, q.session.user.id);
   x.changes ? r.json({ pesan: 'ok' }) : r.status(409).json({ pesan: 'Booking tidak dapat dibatalkan. Jika sudah dibayar, hubungi kasir lewat WhatsApp.' });
@@ -406,12 +422,12 @@ const vtoLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 6, message: { pesa
 
 app.get('/api/vto/status', wrap(async (q, r) => r.json(await vto.status())));
 
-app.get('/api/vto/riwayat', peran('pelanggan', 'capster', 'kasir', 'admin'), wrap((q, r) => {
+app.get('/api/vto/riwayat', peran('pelanggan'), wrap((q, r) => {
   const rows = db.prepare('SELECT id,gaya,status,provider,pesan,created_at FROM vto_hasil WHERE id_user=? ORDER BY id DESC LIMIT 24').all(q.session.user.id);
   r.json(rows.map(x => ({ ...x, gambar: x.status === 'selesai' ? '/api/vto/gambar/' + x.id : null })));
 }));
 
-app.post('/api/vto/generate', vtoLimiter, peran('pelanggan', 'capster', 'kasir', 'admin'), wrap(async (q, r) => {
+app.post('/api/vto/generate', vtoLimiter, peran('pelanggan'), wrap(async (q, r) => {
   const u = q.session.user;
   const style = vto.styleBySlug(bersih(q.body.gaya, 40));
   if (!style) return r.status(400).json({ pesan: 'Gaya rambut tidak valid.' });
@@ -439,7 +455,7 @@ app.post('/api/vto/generate', vtoLimiter, peran('pelanggan', 'capster', 'kasir',
   }
 }));
 
-app.get('/api/vto/gambar/:id', peran('pelanggan', 'capster', 'kasir', 'admin'), wrap((q, r) => {
+app.get('/api/vto/gambar/:id', peran('pelanggan', 'admin'), wrap((q, r) => {
   const row = db.prepare('SELECT id,id_user,gambar,status FROM vto_hasil WHERE id=?').get(q.params.id);
   if (!row || row.status !== 'selesai' || !row.gambar) return r.status(404).json({ pesan: 'Hasil tidak ditemukan.' });
   if (row.id_user !== q.session.user.id && q.session.user.peran !== 'admin') return r.status(403).json({ pesan: 'Akses ditolak.' });
@@ -450,7 +466,7 @@ app.get('/api/vto/gambar/:id', peran('pelanggan', 'capster', 'kasir', 'admin'), 
   r.sendFile(file);
 }));
 
-app.delete('/api/vto/:id', peran('pelanggan', 'capster', 'kasir', 'admin'), wrap((q, r) => {
+app.delete('/api/vto/:id', peran('pelanggan', 'admin'), wrap((q, r) => {
   const row = db.prepare('SELECT id,id_user,gambar FROM vto_hasil WHERE id=?').get(q.params.id);
   if (!row || (row.id_user !== q.session.user.id && q.session.user.peran !== 'admin')) return r.status(404).json({ pesan: 'Hasil tidak ditemukan.' });
   vto.removeResult(row.gambar);
@@ -508,8 +524,8 @@ app.delete('/api/admin/:t/:id', peran('admin'), wrap((q, r) => { if (!T[q.params
 
 // ---- halaman + SEO (URL ramah, meta unik per halaman, sitemap, noindex) ----
 const META = {
-  '/': ['Karua Barbershop Makassar – Booking Online & AI Try-On Rambut', 'Barbershop premium di Makassar. Booking capster tanpa antre, lihat harga dan promo, coba model rambut virtual sebelum datang.'],
-  '/layanan': ['Harga, Promo & Produk – Karua Barbershop Makassar', 'Cukur mulai Rp50.000, promo potongan Rp10.000 pukul 12.00–16.00, dan produk perawatan rambut di Karua Barbershop Makassar.'],
+  '/': ['Karua Barbershop Makassar – Booking Online & AI Try-On Rambut', 'Barbershop premium di Makassar dengan layanan potong rambut profesional, booking capster online tanpa antre, dan AI Virtual Try-On untuk mencoba gaya rambut sebelum datang.'],
+  '/layanan': ['Harga & Layanan – Karua Barbershop Makassar', 'Lihat daftar harga layanan potong rambut dan produk perawatan rambut di Karua Barbershop Makassar.'],
   '/galeri': ['Galeri Hasil Potongan – Karua Barbershop Makassar', 'Lihat hasil potongan rambut pria Karua Barbershop berdasarkan kategori gaya.'],
   '/capster': ['Profil Capster – Karua Barbershop Makassar', 'Kenali capster Karua Barbershop dan booking langsung capster pilihanmu.'],
   '/virtual-tryon': ['Virtual Try-On AI – Coba Gaya Rambut Online | Karua Barbershop', 'Unggah foto wajah dan lihat pratinjau 12 gaya rambut pria dengan AI. Temukan gaya yang cocok, lalu booking capster Karua Barbershop Makassar.'],

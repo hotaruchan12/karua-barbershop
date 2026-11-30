@@ -13,3 +13,10 @@ storage/
 public/uploads/
 *.log
 *.tar.gz
+
+# Deployment protection
+/backups/
+*_backup*.sql
+*.backup
+*.bak
+*.before-*
