@@ -61,6 +61,7 @@ async function snapBuat({ orderId, total, nama, email, namaItem, kembaliUrl }) {
     transaction_details: { order_id: orderId, gross_amount: total },
     item_details: [{ id: 'layanan', price: total, quantity: 1, name: String(namaItem).slice(0, 50) }],
     customer_details: { first_name: String(nama).slice(0, 50), ...(email ? { email } : {}) },
+    enabled_payments: ['other_qris'],
     callbacks: { finish: kembaliUrl }
   };
   const { res, data } = await panggil(SNAP_URL(), { method: 'POST',
