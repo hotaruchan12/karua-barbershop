@@ -393,7 +393,7 @@ const FLD = { layanan: [['nama', 'Nama'], ['harga', 'Harga (kosongkan jika menye
   produk: [['nama', 'Nama'], ['deskripsi', 'Deskripsi']], galeri: [['judul', 'Judul'], ['kategori', 'Kategori'], ['foto', 'Foto (URL atau unggah)']],
   capster: [['nama', 'Nama'], ['keahlian', 'Keahlian'], ['pengalaman', 'Pengalaman'], ['foto', 'Foto (URL atau unggah)'], ['aktif', 'Aktif (1/0)']] };
 const buktiBtn = x => x.status === 'berhasil' ? `<button class="btn s o" data-act="bukti" data-id="${x.id}">Bukti</button>` : '';
-const trxTable = (rows, bukti = false) => `<div class="tw"><table><tr><th>Waktu</th><th>Kode</th><th>Pelanggan / Layanan</th><th>Metode</th><th>Total</th><th>Status</th>${bukti ? '<th></th>' : ''}</tr>${rows.length ? rows.map(x => `<tr><td>${esc((x.paid_at || x.created_at || '').slice(5, 16))}</td><td>${esc(x.kode_booking || x.kode_order)}</td><td>${esc(x.nama_pelanggan)}<br><small class="mut">${esc(x.layanan)}</small></td><td>${esc(x.metode)}${x.kembalian != null && x.metode === 'tunai' ? `<br><small class="mut">Kembali ${rp(x.kembalian)}</small>` : ''}</td><td>${rp(x.total)}</td><td><span class="st ${x.status === 'berhasil' ? 'dikonfirmasi' : x.status === 'menunggu' ? '' : 'batal'}">${esc(x.status)}</span></td>${bukti ? `<td>${buktiBtn(x)}</td>` : ''}</tr>`).join('') : `<tr><td colspan="${bukti ? 7 : 6}" class="mut">Belum Ada Transaksi.</td></tr>`}</table></div>`;
+const trxTable = (rows, bukti = false) => `<div class="tw"><table><tr><th>Waktu</th><th>Kode</th><th>Pelanggan / Layanan</th><th>Metode</th><th>Total</th><th>Status</th>${bukti ? '<th></th>' : ''}</tr>${rows.length ? rows.map(x => `<tr><td>${esc((x.paid_at || x.created_at || '').slice(5, 16))}</td><td>${esc(x.kode_booking || x.kode_order)}</td><td>${esc(x.nama_pelanggan)}<br><small class="mut">${esc(x.layanan)}</small></td><td>${esc(x.metode)}${x.kembalian != null && x.metode === 'tunai' ? `<br><small class="mut">Kembali ${rp(x.kembalian)}</small>` : ''}</td><td>${rp(x.total)}</td><td><span class="st ${x.status === 'berhasil' ? 'dikonfirmasi' : x.status === 'menunggu' ? '' : 'batal'}">${esc(x.status)}</span></td>${bukti ? `<td>${buktiBtn(x)}${x.metode === 'online' && x.status === 'menunggu' ? ` <button class="btn s o" data-act="sinkron" data-id="${x.id}">Cek Status</button>` : ''}</td>` : ''}</tr>`).join('') : `<tr><td colspan="${bukti ? 7 : 6}" class="mut">Belum Ada Transaksi.</td></tr>`}</table></div>`;
 let rekapData = null;
 const rekapBookingHtml = rb => { const st = ['menunggu', 'dikonfirmasi', 'selesai', 'batal'], cs = [...new Set(rb.rows.map(x => x.capster))];
   return `<h3 style="margin-top:18px">Rekap booking per capster · ${esc(rb.dari)} s/d ${esc(rb.sampai)}</h3><div class="tw"><table><tr><th>Capster</th>${st.map(x => `<th>${x}</th>`).join('')}<th>Total</th></tr>${cs.map(c => { const j = x => rb.rows.filter(r => r.capster === c && r.status === x).reduce((t, r) => t + r.jumlah, 0); return `<tr><td>${esc(c)}</td>${st.map(x => `<td>${j(x)}</td>`).join('')}<td>${st.reduce((t, x) => t + j(x), 0)}</td></tr>`; }).join('') || '<tr><td colspan="6" class="mut">Tidak ada booking pada periode ini.</td></tr>'}</table></div>`; };
@@ -406,6 +406,11 @@ function cetakRekap() { if (!rekapData) return toast('Tampilkan rekap dulu.'); c
   w.document.close(); w.focus(); w.print(); }
 const kasirPanel = async () => { const tgl = kasirPanel.t || today(), [bk, lb, tr] = await Promise.all([api('/api/booking?tanggal=' + tgl), api('/api/libur'), api(`/api/transaksi?dari=${tgl}&sampai=${tgl}`)]);
   const msg = kasirPanel.msg; kasirPanel.msg = '';
+  const online = tr.rows.filter(x => x.metode === 'online');
+  const menunggu = online.filter(x => x.status === 'menunggu');
+  const berhasil = online.filter(x => x.status === 'berhasil');
+  const gagal = online.filter(x => ['gagal', 'kedaluwarsa'].includes(x.status));
+  const nominal = rows => rows.reduce((sum, x) => sum + Number(x.total || 0), 0);
   const aksi = b => (+b.dibayar ? '<span class="st dikonfirmasi">Lunas</span> ' : b.status !== 'batal' ? `<button class="btn s" data-act="isibayar" data-kode="${esc(b.kode)}">Catat Bayar</button> ` : '') + (b.status === 'batal' || b.status === 'selesai' ? '' : ['dikonfirmasi', 'selesai', 'batal'].map(s => `<button class="btn s o" data-act="status" data-id="${b.id}" data-v="${s}">${s.charAt(0).toUpperCase() + s.slice(1)}</button>`).join(' ') + ` <button class="btn s o" data-act="ubah" data-id="${b.id}">Ubah Jadwal</button>`);
   return `<section class="dash-view" data-dash-view="booking"><h2>Booking & Jadwal</h2><label style="max-width:220px">Tanggal<input type="date" id="kt" value="${tgl}"></label><br>${bTable(bk, aksi)}
 </section><section class="dash-view" data-dash-view="pembayaran"><h2>Pembayaran di Tempat</h2>${msg ? `<p class="note"><b>Tercatat</b>${esc(msg)}</p>` : ''}
@@ -415,7 +420,12 @@ const kasirPanel = async () => { const tgl = kasirPanel.t || today(), [bk, lb, t
 <label>Metode<select name="metode">${opt([['tunai', 'Tunai'], ['qris', 'QRIS']])}</select></label><label>Uang diterima (tunai)<input name="uang_diterima" type="number" min="0" inputmode="numeric"></label>
 ${D.promoAturan && D.promoAturan.potongan > 0 ? `<label><span><input type="checkbox" name="tanpa_promo" style="width:auto;margin-right:8px">Jangan terapkan potongan promo jam ${jamTxt(D.promoAturan.mulai)}–${jamTxt(D.promoAturan.selesai)}</span></label><p class="mut">Potongan ${rp(D.promoAturan.potongan)} diterapkan otomatis sesuai jam booking (atau jam sekarang bila tanpa booking) untuk layanan rambut berharga tetap.</p>` : ''}
 <button class="btn">Catat Pembayaran</button></form>
-</section><section class="dash-view" data-dash-view="transaksi"><h2>Riwayat Transaksi · ${esc(tgl)}</h2><p class="mut">${tr.ringkasan.jumlah} transaksi berhasil · total <b>${rp(tr.ringkasan.total)}</b> (tunai ${rp(tr.ringkasan.tunai)}, QRIS ${rp(tr.ringkasan.qris)}, online ${rp(tr.ringkasan.online)})</p>${trxTable(tr.rows, true)}
+</section><section class="dash-view" data-dash-view="transaksi"><h2>Riwayat Transaksi · ${esc(tgl)}</h2><p class="mut">${tr.ringkasan.jumlah} transaksi berhasil · total <b>${rp(tr.ringkasan.total)}</b> (tunai ${rp(tr.ringkasan.tunai)}, QRIS ${rp(tr.ringkasan.qris)}, online ${rp(tr.ringkasan.online)})</p>
+<div class="mut" style="display:flex;gap:18px;flex-wrap:wrap;margin:12px 0;padding:14px;border:1px solid #e5ded2;border-radius:10px">
+  <span>Online Menunggu: <b>${menunggu.length}</b> · ${rp(nominal(menunggu))}</span>
+  <span>Online Berhasil: <b>${berhasil.length}</b> · ${rp(nominal(berhasil))}</span>
+  <span>Online Gagal/Kedaluwarsa: <b>${gagal.length}</b></span>
+</div>${trxTable(tr.rows, true)}
 </section><section class="dash-view" data-dash-view="booking"><h2>Tambah Booking Langsung</h2><form class="form" data-form="manual"><label>Nama pelanggan<input name="nama_pelanggan" required></label>
 <label>Layanan<select name="id_layanan">${opt(D.layanan.map(l => [l.id, l.nama]))}</select></label><label>Capster<select name="id_capster">${opt(D.capster.map(c => [c.id, c.nama]))}</select></label>
 <label>Tanggal<input type="date" name="tanggal" min="${today()}" value="${tgl}" required></label><label>Jam<select name="jam">${opt(D.jam.map(j => [j, j]))}</select></label><button class="btn">Tambah</button></form>
@@ -452,7 +462,7 @@ P['/dashboard'] = async () => { if (!U) { history.replaceState(0, '', '/masuk');
       h += `<section class="dash-view" data-dash-view="ringkasan"><div class="card" style="max-width:420px"><b>Kartu Stempel</b><p class="price">${'★'.repeat(sel % 10)}${'☆'.repeat(10 - sel % 10)}</p><p class="mut">${sel % 10} dari 10 stempel${sel >= 10 ? ` · kamu sudah mengumpulkan ${Math.floor(sel / 10)}x gratis cukur (tunjukkan ke kasir)` : ' · 10 stempel = gratis cukur 1x'}</p></div>
 </section><section class="dash-view" data-dash-view="booking"><h2 style="margin-top:24px">Booking Mendatang</h2>${bTable(bk.filter(aktif), aksiPel)}<p><a class="btn" href="/booking" data-l>Booking Baru</a></p>
 </section><section class="dash-view" data-dash-view="riwayat"><h2 style="margin-top:30px">Riwayat Booking</h2>${bTable(bk.filter(b => !aktif(b)).reverse(), aksiPel)}
-</section><section class="dash-view" data-dash-view="pembayaran"><h2 style="margin-top:30px">Riwayat Pembayaran</h2><div class="tw"><table><tr><th>Kode</th><th>Layanan</th><th>Total</th><th>Metode</th><th>Status</th><th></th></tr>${tx.map(x => `<tr><td>${esc(x.kode_booking || x.kode_order)}</td><td>${esc(x.layanan)}</td><td>${rp(x.total)}</td><td>${esc(x.metode)}</td><td><span class="st ${x.status === 'berhasil' ? 'dikonfirmasi' : x.status === 'menunggu' ? '' : 'batal'}">${esc(x.status)}</span></td><td>${buktiBtn(x)}${x.status === 'menunggu' && x.snap_url ? `<a class="btn s" href="${esc(x.snap_url)}">Lanjut Bayar</a> <button class="btn s o" data-act="sinkron" data-id="${x.id}">Cek Status</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="mut">Belum ada pembayaran.</td></tr>'}</table></div>
+</section><section class="dash-view" data-dash-view="pembayaran"><h2 style="margin-top:30px">Riwayat Pembayaran</h2><div class="tw"><table><tr><th>Kode</th><th>Layanan</th><th>Total</th><th>Metode</th><th>Status</th><th></th></tr>${tx.map(x => `<tr><td>${esc(x.kode_booking || x.kode_order)}</td><td>${esc(x.layanan)}</td><td>${rp(x.total)}</td><td>${esc(x.metode)}</td><td><span class="st ${x.status === 'berhasil' ? 'dikonfirmasi' : x.status === 'menunggu' ? '' : 'batal'}">${esc(x.status)}</span></td><td>${buktiBtn(x)}${x.status === 'menunggu' && x.snap_url ? `<button class="btn s" data-act="bayar" data-kode="${esc(x.kode_booking)}">Lanjut Bayar</button> <button class="btn s o" data-act="sinkron" data-id="${x.id}">Cek Status</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="mut">Belum ada pembayaran.</td></tr>'}</table></div>
 </section><section class="dash-view" data-dash-view="tryon"><h2 style="margin-top:30px">Hasil Try-On Tersimpan</h2><div class="thumbs">${aiOk.map(x => `<img src="${esc(x.gambar)}" alt="Hasil AI gaya ${esc(vtoName(x.gaya))}" loading="lazy">`).join('')}${to.map(x => `<img src="${esc(x.gambar)}" alt="Hasil try-on" loading="lazy">`).join('')}${!aiOk.length && !to.length ? '<span class="mut">Belum ada hasil try-on.</span>' : ''}</div><p><a href="/virtual-tryon" data-l>Buka Virtual Try-On AI →</a></p></section>`; }
     else if (U.peran === 'capster') {
       const jadwalCapster = await api('/api/booking?dari=' + today());
@@ -532,6 +542,62 @@ const nav = () => $('#auth').innerHTML = U ? '<a href="/dashboard" data-l>Dashbo
 const refreshCsrf = async () => csrf = (await api('/api/csrf')).token;
 const reload = async () => { D = await api('/api/publik'); await route(); };
 
+// Midtrans Snap Embed: pembayaran tampil langsung di dalam dashboard.
+let snapLoadPromise = null;
+const tutupSnap = () => {
+  document.getElementById('snap-payment-modal')?.remove();
+  document.body.style.overflow = '';
+};
+const muatSnap = (clientKey, production) => {
+  if (window.snap) return Promise.resolve();
+  if (snapLoadPromise) return snapLoadPromise;
+  snapLoadPromise = new Promise((resolve, reject) => {
+    const host = production ? 'https://app.midtrans.com' : 'https://app.sandbox.midtrans.com';
+    const script = document.createElement('script');
+    script.src = host + '/snap/snap.js';
+    script.dataset.clientKey = clientKey;
+    script.onload = resolve;
+    script.onerror = () => { snapLoadPromise = null; reject(new Error('Gagal memuat layanan pembayaran Midtrans.')); };
+    document.head.appendChild(script);
+  });
+  return snapLoadPromise;
+};
+const bukaSnapEmbed = async ({ token, clientKey, production }) => {
+  if (!token || !clientKey) throw new Error('Token atau Client Key pembayaran tidak tersedia.');
+  await muatSnap(clientKey, production);
+  if (!window.snap?.embed) throw new Error('Snap Embed tidak berhasil dimuat.');
+  tutupSnap();
+  const modal = document.createElement('div');
+  modal.id = 'snap-payment-modal';
+  modal.className = 'snap-payment-modal';
+  modal.innerHTML = `<section class="snap-payment-panel" role="dialog" aria-modal="true" aria-labelledby="snap-payment-title">
+    <header class="snap-payment-header">
+      <div><h2 id="snap-payment-title">Pembayaran Karua Barbershop</h2><p>Selesaikan pembayaran dengan QRIS.</p></div>
+      <button type="button" class="snap-payment-close" aria-label="Tutup pembayaran">✕</button>
+    </header>
+    <div id="snap-container"></div>
+    <p class="snap-payment-note">Jangan tutup halaman sebelum pembayaran selesai.</p>
+  </section>`;
+  modal.querySelector('.snap-payment-close').addEventListener('click', () => {
+    window.snap?.hide?.();
+    tutupSnap();
+  });
+  document.body.appendChild(modal);
+  document.body.style.overflow = 'hidden';
+  try {
+    window.snap.embed(token, {
+      embedId: 'snap-container',
+      onSuccess: () => { tutupSnap(); toast('Pembayaran berhasil. Memperbarui status...'); route(); },
+      onPending: () => { tutupSnap(); toast('Pembayaran menunggu konfirmasi.'); route(); },
+      onError: () => toast('Pembayaran gagal. Silakan coba kembali.'),
+      onClose: () => { tutupSnap(); toast('Pembayaran belum diselesaikan.'); }
+    });
+  } catch (e) {
+    tutupSnap();
+    throw e;
+  }
+};
+
 const ACT = {
   menu: () => $('#nav').classList.toggle('open'),
   'dash-tab': e => {
@@ -556,7 +622,7 @@ const ACT = {
   jam: e => { document.querySelectorAll('.slot').forEach(s => s.classList.remove('on')); e.classList.add('on'); $('[name=jam]').value = BK.jam = e.dataset.j; bkSummary(); },
   svc: e => { BK.lid = e.dataset.id; $('[name=id_layanan]').value = BK.lid; $('#svcs').innerHTML = svcCards(); bkSummary(); },
   bkkat: e => { BK.kat = e.dataset.k; document.querySelectorAll('#bkcats .chip').forEach(c => c.classList.toggle('on', c.dataset.k === BK.kat)); $('#svcs').innerHTML = svcCards(); },
-  bayar: async e => { const r = await api('/api/pembayaran/online', 'POST', { kode: e.dataset.kode }); if (!/^https:\/\//.test(r.url || '')) throw new Error('Tautan pembayaran tidak valid.'); toast('Mengalihkan ke halaman pembayaran…'); location.href = r.url; },
+  bayar: async e => { const r = await api('/api/pembayaran/online', 'POST', { kode: e.dataset.kode }); await bukaSnapEmbed(r); },
   sinkron: async e => { const r = await api(`/api/pembayaran/${e.dataset.id}/sinkron`, 'POST'); toast('Status pembayaran: ' + r.status); route(); },
   isibayar: e => { const f = document.querySelector('[data-form=bayar]'); f.kode_booking.value = e.dataset.kode; f.scrollIntoView({ block: 'center' }); f.metode.focus(); },
   cetak: () => cetakRekap(),
@@ -628,7 +694,7 @@ document.addEventListener('submit', async e => { const n = e.target.dataset.form
 (async () => {
   await refreshCsrf(); [D, U] = await Promise.all([api('/api/publik'), api('/api/saya')]);
   const s = D.pengaturan; $('#fwa').href = 'https://wa.me/' + s.wa; $('#fmap').href = s.maps;
-  $('#foot').innerHTML = `<div class="ft"><div><a href="/" data-l class="logo">KARUA <span>AREUM</span></a><div class="ft-l"><a href="/booking" data-l>Booking</a><a href="https://wa.me/${esc(s.wa)}" target="_blank" rel="noopener">WhatsApp</a><a href="${esc(s.maps)}" target="_blank" rel="noopener">Lokasi</a><a href="${esc(s.ig)}" target="_blank" rel="noopener">Instagram</a><a href="${esc(s.tiktok)}" target="_blank" rel="noopener">TikTok</a></div>
+  $('#foot').innerHTML = `<div class="ft"><div><a href="/" data-l class="logo">KARUA <span>BARBERSHOP</span></a><div class="ft-l"><a href="/booking" data-l>Booking</a><a href="https://wa.me/${esc(s.wa)}" target="_blank" rel="noopener">WhatsApp</a><a href="${esc(s.maps)}" target="_blank" rel="noopener">Lokasi</a><a href="${esc(s.ig)}" target="_blank" rel="noopener">Instagram</a><a href="${esc(s.tiktok)}" target="_blank" rel="noopener">TikTok</a></div>
 <p class="ft-c">${esc(s.alamat)} · Buka setiap hari 10.00–22.00</p><p class="ft-c">© 2026 Karua Barbershop · Makassar</p></div><p class="ft-tag">Barbershop di Makassar.<br>Rapi untuk setiap cerita.</p></div>`;
   nav(); route();
 })();

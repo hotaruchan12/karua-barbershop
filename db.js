@@ -68,6 +68,7 @@ db.query(`CREATE TABLE IF NOT EXISTS transaksi (
 // Kolom tambahan tabel layanan untuk halaman Booking baru (kategori & perkiraan durasi).
 // Dicek lewat INFORMATION_SCHEMA agar aman di MySQL maupun MariaDB dan tidak merusak data lama.
 const adaKolom = (t, c) => db.query('SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?', [t, c]).length > 0;
+if (!adaKolom('transaksi', 'snap_token')) db.query('ALTER TABLE transaksi ADD COLUMN snap_token VARCHAR(300) NULL');
 if (!adaKolom('layanan', 'kategori')) {
   db.query("ALTER TABLE layanan ADD COLUMN kategori VARCHAR(30) NOT NULL DEFAULT 'Rambut'");
   db.query("UPDATE layanan SET kategori='Perawatan' WHERE nama LIKE 'Creambath%' OR nama LIKE 'Warna%'"); // hanya saat kolom pertama dibuat

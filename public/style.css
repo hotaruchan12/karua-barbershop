@@ -4386,3 +4386,121 @@ body.vto-dark .vto-badge {
   opacity: 1;
 }
 /* ===== END DASHBOARD NAVIGATION HOVER FIX ===== */
+
+/* ===== MIDTRANS SNAP EMBED ===== */
+.snap-payment-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  padding: 20px;
+  background: rgba(15, 12, 10, .78);
+  backdrop-filter: blur(5px);
+}
+.snap-payment-panel {
+  width: min(100%, 560px);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  padding: 22px;
+  border-radius: 18px;
+  background: #fff;
+  color: #29221d;
+  box-shadow: 0 20px 70px rgba(0, 0, 0, .3);
+}
+.snap-payment-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.snap-payment-header h2 {
+  margin: 0 0 5px;
+  font-size: 20px;
+}
+.snap-payment-header p,
+.snap-payment-note {
+  margin: 0;
+  color: #756b63;
+  font-size: 13px;
+}
+.snap-payment-close {
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 50%;
+  background: #f1ece7;
+  color: #382c25;
+  font-size: 18px;
+  cursor: pointer;
+}
+#snap-container {
+  width: 100%;
+  min-height: 560px;
+}
+.snap-payment-note {
+  margin-top: 12px;
+  text-align: center;
+}
+@media (max-width: 600px) {
+  .snap-payment-modal { padding: 8px; align-items: flex-start; }
+  .snap-payment-panel {
+    max-height: calc(100vh - 16px);
+    padding: 15px;
+    border-radius: 14px;
+  }
+  .snap-payment-header h2 { font-size: 17px; }
+  #snap-container { min-height: 560px; }
+}
+/* ===== END MIDTRANS SNAP EMBED ===== */
+
+/* Perbaikan logo footer Karua Barbershop */
+#foot .ft > div > a.logo {
+  display: inline-block;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+
+#foot .ft > div > a.logo span {
+  background: none !important;
+  color: #e8c877 !important;
+  -webkit-text-fill-color: #e8c877 !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+
+/* ===== PERBAIKAN BADGE STATUS DASHBOARD OWNER & KASIR ===== */
+.dash-view[data-dash-view="booking"] .st,
+.dash-view[data-dash-view="transaksi"] .st,
+.dash-view[data-dash-view="riwayat"] .st,
+.dash-view[data-dash-view="pembayaran"] .st {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: keep-all;
+  text-transform: capitalize;
+  box-sizing: border-box;
+  min-height: 27px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: .02em;
+  flex-shrink: 0;
+}
+
+.dash-view[data-dash-view="transaksi"] .st:not(.dikonfirmasi):not(.berhasil):not(.selesai):not(.batal) {
+  background: #fde8e8;
+  color: #991b1b;
+  border-color: #f5c2c2;
+}
+/* ===== END PERBAIKAN BADGE STATUS ===== */

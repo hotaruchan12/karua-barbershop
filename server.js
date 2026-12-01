@@ -55,11 +55,11 @@ if (PROD) {
 // dan COOP same-origin-allow-popups agar jendela popup bisa mengirim hasil login kembali.
 const FB_DOMAIN = process.env.FIREBASE_AUTH_DOMAIN ? 'https://' + process.env.FIREBASE_AUTH_DOMAIN.replace(/^https?:\/\//, '') : null;
 app.use(helmet({ crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' }, contentSecurityPolicy: { directives: {
-  defaultSrc: ["'self'"], scriptSrc: ["'self'", 'https://accounts.google.com', 'https://www.gstatic.com', 'https://apis.google.com'],
+  defaultSrc: ["'self'"], scriptSrc: ["'self'", 'https://accounts.google.com', 'https://www.gstatic.com', 'https://apis.google.com', 'https://app.sandbox.midtrans.com'],
   styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com', 'https://accounts.google.com'],
   fontSrc: ['https://fonts.gstatic.com'], imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
-  connectSrc: ["'self'", 'https://accounts.google.com', 'https://*.googleapis.com'],
-  frameSrc: ['https://accounts.google.com', 'https://www.google.com', 'https://*.firebaseapp.com', 'https://*.web.app', ...(FB_DOMAIN ? [FB_DOMAIN] : [])] } } }));
+  connectSrc: ["'self'", 'https://accounts.google.com', 'https://*.googleapis.com', 'https://app.sandbox.midtrans.com', 'https://api.sandbox.midtrans.com'],
+  frameSrc: ['https://accounts.google.com', 'https://www.google.com', 'https://*.firebaseapp.com', 'https://*.web.app', 'https://app.sandbox.midtrans.com', ...(FB_DOMAIN ? [FB_DOMAIN] : [])] } } }));
 app.use(express.json({ limit: '3mb' }));
 app.use((q, r, n) => {
   sessionReady
@@ -297,9 +297,10 @@ app.post('/api/midtrans/notifikasi', wrap((q, r) => {
   terapkanStatus(trx, n); r.json({ pesan: 'ok' });
 }));
 
-// Pelanggan membayar booking miliknya secara online (Midtrans Snap).
+// Pelanggan membayar booking miliknya secara online melalui Midtrans Snap Embed.
 app.post('/api/pembayaran/online', peran('pelanggan'), wrap(async (q, r) => {
-  if (!bayar.aktif()) return r.status(503).json({ pesan: 'Pembayaran online belum diaktifkan. Bayar di tempat kepada kasir.' });
+  const clientKey = process.env.MIDTRANS_CLIENT_KEY;
+  if (!bayar.aktif() || !clientKey) return r.status(503).json({ pesan: 'Pembayaran online belum dikonfigurasi. Silakan bayar di tempat kepada kasir.' });
   const u = q.session.user;
   const b = db.prepare('SELECT b.id,b.kode,b.status,b.jam,b.nama_pelanggan,l.nama layanan,l.harga,l.kategori FROM booking b JOIN layanan l ON l.id=b.id_layanan WHERE b.kode=? AND b.id_pelanggan=?')
     .get(bersih(q.body.kode, 12).toUpperCase(), u.id);
@@ -307,18 +308,24 @@ app.post('/api/pembayaran/online', peran('pelanggan'), wrap(async (q, r) => {
   if (['batal', 'selesai'].includes(b.status)) return r.status(400).json({ pesan: 'Booking ini tidak dapat dibayar.' });
   if (!b.harga) return r.status(400).json({ pesan: 'Harga layanan ini menyesuaikan. Silakan bayar di tempat.' });
   if (db.prepare("SELECT 1 FROM transaksi WHERE id_booking=? AND status='berhasil'").get(b.id)) return r.status(409).json({ pesan: 'Booking ini sudah dibayar.' });
-  const lama = db.prepare("SELECT snap_url FROM transaksi WHERE id_booking=? AND status='menunggu' AND metode='online' AND snap_url IS NOT NULL AND created_at > ? ORDER BY id DESC")
-    .get(b.id, new Date(Date.now() - 20 * 36e5).toLocaleString('sv-SE', { timeZone: TZ })); // token Snap berlaku 24 jam
-  if (lama) return r.json({ url: lama.snap_url });
-  const total = bayar.totalOnline(promo.hitung(b, b.jam).bayar), order = kodeOrder(b.kode); // harga sudah dipotong promo jam 12-16 bila berlaku
+
+  const batasToken = new Date(Date.now() - 20 * 36e5).toLocaleString('sv-SE', { timeZone: TZ });
+  const lama = db.prepare("SELECT snap_token FROM transaksi WHERE id_booking=? AND status='menunggu' AND metode='online' AND snap_token IS NOT NULL AND created_at > ? ORDER BY id DESC LIMIT 1")
+    .get(b.id, batasToken);
+  if (lama) return r.json({ token: lama.snap_token, clientKey, production: process.env.MIDTRANS_IS_PRODUCTION === 'true' });
+
+  const total = bayar.totalOnline(promo.hitung(b, b.jam).bayar), order = kodeOrder(b.kode);
   const id = db.prepare("INSERT INTO transaksi(kode_order,id_booking,id_pelanggan,nama_pelanggan,layanan,total,metode,status,created_at) VALUES(?,?,?,?,?,?,'online','menunggu',?)")
     .run(order, b.id, u.id, b.nama_pelanggan, b.layanan, total, sekarang()).lastInsertRowid;
   try {
     const email = (db.prepare('SELECT email FROM users WHERE id=?').get(u.id) || {}).email;
     const snap = await bayar.snapBuat({ orderId: order, total, nama: b.nama_pelanggan, email, namaItem: b.layanan, kembaliUrl: SITE + '/dashboard' });
-    db.prepare('UPDATE transaksi SET snap_url=? WHERE id=?').run(snap.redirect_url, id);
-    r.json({ url: snap.redirect_url });
-  } catch (e) { db.prepare('DELETE FROM transaksi WHERE id=?').run(id); throw e; }
+    db.prepare('UPDATE transaksi SET snap_token=?,snap_url=? WHERE id=?').run(snap.token, snap.redirect_url, id);
+    r.json({ token: snap.token, clientKey, production: process.env.MIDTRANS_IS_PRODUCTION === 'true' });
+  } catch (e) {
+    db.prepare('DELETE FROM transaksi WHERE id=?').run(id);
+    throw e;
+  }
 }));
 
 // Cek status ke Midtrans (berguna di lokal karena webhook tidak bisa menjangkau localhost).
