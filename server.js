@@ -1,4 +1,6 @@
 require('dotenv').config();
+require('dotenv').config({ path: '.env.local' });
+const { put } = require('@vercel/blob');
 const express = require('express'), session = require('express-session'), helmet = require('helmet'),
   rateLimit = require('express-rate-limit'), bcrypt = require('bcryptjs'), crypto = require('crypto'),
   fs = require('fs'), path = require('path'), db = require('./db'), vto = require('./vto'), bayar = require('./pembayaran'), fbAuth = require('./firebase-auth'), promo = require('./promo');
@@ -483,15 +485,27 @@ app.delete('/api/vto/:id', peran('pelanggan', 'admin'), wrap((q, r) => {
 
 // ---- upload gambar (admin) ----
 const TIPE = { png: [[0x89, 0x50, 0x4e, 0x47]], jpeg: [[0xff, 0xd8, 0xff]], webp: [[0x52, 0x49, 0x46, 0x46]] };
-app.post('/api/admin/upload', peran('admin'), wrap((q, r) => {
+app.post('/api/admin/upload', peran('admin'), wrap(async (q, r) => {
   const m = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(q.body.gambar || ''));
   if (!m) return r.status(400).json({ pesan: 'Gambar harus PNG, JPEG, atau WEBP.' });
+
   const buf = Buffer.from(m[2], 'base64');
-  if (buf.length > 1.4e6) return r.status(400).json({ pesan: 'Gambar terlalu besar (maks. ±1,4 MB).' });
-  if (!TIPE[m[1]].some(sig => sig.every((b, i) => buf[i] === b))) return r.status(400).json({ pesan: 'Isi file tidak sesuai tipe gambar.' });
-  const dir = path.join(__dirname, 'public', 'uploads'); fs.mkdirSync(dir, { recursive: true });
-  const nama = crypto.randomBytes(8).toString('hex') + '.' + (m[1] === 'jpeg' ? 'jpg' : m[1]);
-  fs.writeFileSync(path.join(dir, nama), buf); r.json({ url: '/uploads/' + nama });
+  if (!buf.length || buf.length > 1.4e6) return r.status(400).json({ pesan: 'Gambar kosong atau terlalu besar (maks. ±1,4 MB).' });
+
+  if (!TIPE[m[1]].some(sig => sig.every((b, i) => buf[i] === b)) ||
+      (m[1] === 'webp' && buf.toString('ascii', 8, 12) !== 'WEBP')) {
+    return r.status(400).json({ pesan: 'Isi file tidak sesuai tipe gambar.' });
+  }
+
+  const ekstensi = m[1] === 'jpeg' ? 'jpg' : m[1];
+  const nama = 'karua-areum/uploads/' + crypto.randomBytes(16).toString('hex') + '.' + ekstensi;
+  const hasil = await put(nama, buf, {
+    access: 'public',
+    contentType: 'image/' + m[1],
+    storeId: process.env.BLOB_STORE_ID
+  });
+
+  r.json({ url: hasil.url });
 }));
 
 // ---- admin (FU-3..FU-6) ----

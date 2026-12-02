@@ -20,3 +20,5 @@ public/uploads/
 *.backup
 *.bak
 *.before-*
+.vercel
+.env*
