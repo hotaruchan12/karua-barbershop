@@ -1,4 +1,5 @@
 'use strict';
+const { put, get, del } = require('@vercel/blob');
 /**
  * Virtual Try-On (VTO) — integrasi nyata dengan Gradio API milik Hugging Face Space.
  *
@@ -370,23 +371,28 @@ async function generate({ face, style }) {
   throw lastError || new VtoError(503, 'Layanan AI tidak tersedia.');
 }
 
-function saveResult(buffer, mime, id) {
-  fs.mkdirSync(STORAGE_DIR, { recursive: true });
+const VTO_BLOB_TOKEN = (process.env.VTO_BLOB_READ_WRITE_TOKEN || '').trim();
+
+async function saveResult(buffer, mime, id) {
+  if (!VTO_BLOB_TOKEN) throw new VtoError(500, 'Token penyimpanan VTO belum dikonfigurasi.');
   const ext = /png/.test(mime) ? 'png' : /webp/.test(mime) ? 'webp' : 'jpg';
-  const name = `${id}-${crypto.randomBytes(6).toString('hex')}.${ext}`;
-  fs.writeFileSync(path.join(STORAGE_DIR, name), buffer);
-  return name;
+  const name = `karua-vto/${id}-${crypto.randomBytes(6).toString('hex')}.${ext}`;
+  const blob = await put(name, buffer, {
+    access: 'private',
+    contentType: mime,
+    token: VTO_BLOB_TOKEN
+  });
+  return blob.pathname;
 }
 
-function resultPath(name) {
-  if (!/^\d+-[a-f0-9]+\.(png|jpg|jpeg|webp)$/i.test(String(name || ''))) return null;
-  return path.join(STORAGE_DIR, name);
+async function getResult(name) {
+  if (!VTO_BLOB_TOKEN || !/^karua-vto\/\d+-[a-f0-9]+\.(png|jpg|jpeg|webp)$/i.test(String(name || ''))) return null;
+  return get(name, { access: 'private', token: VTO_BLOB_TOKEN });
 }
 
-function removeResult(name) {
-  const file = resultPath(name);
-  if (!file) return;
-  try { fs.unlinkSync(file); } catch { /* ignore */ }
+async function removeResult(name) {
+  if (!VTO_BLOB_TOKEN || !/^karua-vto\/\d+-[a-f0-9]+\.(png|jpg|jpeg|webp)$/i.test(String(name || ''))) return;
+  await del(name, { token: VTO_BLOB_TOKEN });
 }
 
 /** Status ringan (di-cache 60 detik) untuk ditampilkan di UI/admin. */
@@ -433,7 +439,7 @@ module.exports = {
   decodeImage,
   generate,
   saveResult,
-  resultPath,
+  getResult,
   removeResult,
   status,
   maxUploadBytes: MAX_UPLOAD_BYTES,

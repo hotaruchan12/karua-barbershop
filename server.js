@@ -445,7 +445,7 @@ app.post('/api/vto/generate', vtoLimiter, peran('pelanggan'), wrap(async (q, r) 
   const id = db.prepare("INSERT INTO vto_hasil(id_user,gaya,status) VALUES(?,?,'proses')").run(u.id, style.slug).lastInsertRowid;
   try {
     const result = await vto.generate({ face, style });
-    const file = vto.saveResult(result.buffer, result.mime, id);
+    const file = await vto.saveResult(result.buffer, result.mime, id);
     db.prepare("UPDATE vto_hasil SET gambar=?,status='selesai',provider=? WHERE id=?").run(file, result.provider, id);
     r.json({
       id,
@@ -464,21 +464,29 @@ app.post('/api/vto/generate', vtoLimiter, peran('pelanggan'), wrap(async (q, r) 
   }
 }));
 
-app.get('/api/vto/gambar/:id', peran('pelanggan', 'admin'), wrap((q, r) => {
+app.get('/api/vto/gambar/:id', peran('pelanggan', 'admin'), wrap(async (q, r) => {
   const row = db.prepare('SELECT id,id_user,gambar,status FROM vto_hasil WHERE id=?').get(q.params.id);
   if (!row || row.status !== 'selesai' || !row.gambar) return r.status(404).json({ pesan: 'Hasil tidak ditemukan.' });
   if (row.id_user !== q.session.user.id && q.session.user.peran !== 'admin') return r.status(403).json({ pesan: 'Akses ditolak.' });
-  const file = vto.resultPath(row.gambar);
-  if (!file || !fs.existsSync(file)) return r.status(404).json({ pesan: 'File hasil tidak ditemukan.' });
-  r.set('Cache-Control', 'private, max-age=3600');
-  if (q.query.download) r.set('Content-Disposition', `attachment; filename="karua-vto-${row.id}${path.extname(file)}"`);
-  r.sendFile(file);
+
+  const hasil = await vto.getResult(row.gambar);
+  if (!hasil || hasil.statusCode !== 200 || !hasil.stream) return r.status(404).json({ pesan: 'File hasil tidak ditemukan.' });
+
+  const ext = path.extname(row.gambar);
+  r.set('Content-Type', hasil.blob.contentType || 'image/jpeg');
+  r.set('X-Content-Type-Options', 'nosniff');
+  r.set('Cache-Control', 'private, no-store');
+  if (q.query.download) r.set('Content-Disposition', `attachment; filename="karua-vto-${row.id}${ext}"`);
+
+  const chunks = [];
+  for await (const chunk of hasil.stream) chunks.push(Buffer.from(chunk));
+  r.send(Buffer.concat(chunks));
 }));
 
-app.delete('/api/vto/:id', peran('pelanggan', 'admin'), wrap((q, r) => {
+app.delete('/api/vto/:id', peran('pelanggan', 'admin'), wrap(async (q, r) => {
   const row = db.prepare('SELECT id,id_user,gambar FROM vto_hasil WHERE id=?').get(q.params.id);
   if (!row || (row.id_user !== q.session.user.id && q.session.user.peran !== 'admin')) return r.status(404).json({ pesan: 'Hasil tidak ditemukan.' });
-  vto.removeResult(row.gambar);
+  await vto.removeResult(row.gambar);
   db.prepare('DELETE FROM vto_hasil WHERE id=?').run(row.id);
   r.json({ pesan: 'Dihapus.' });
 }));
