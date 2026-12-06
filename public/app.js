@@ -445,7 +445,13 @@ const kasirPanel = async () => { const tgl = kasirPanel.t || today(), [bk, lb, t
   const berhasil = online.filter(x => x.status === 'berhasil');
   const gagal = online.filter(x => ['gagal', 'kedaluwarsa'].includes(x.status));
   const nominal = rows => rows.reduce((sum, x) => sum + Number(x.total || 0), 0);
-  const aksi = b => (+b.dibayar ? '<span class="st dikonfirmasi">Lunas</span> ' : b.status !== 'batal' ? `<button class="btn s" data-act="isibayar" data-kode="${esc(b.kode)}">Catat Bayar</button> ` : '') + (b.status === 'batal' || b.status === 'selesai' ? '' : ['dikonfirmasi', 'selesai', 'batal'].map(s => `<button class="btn s o" data-act="status" data-id="${b.id}" data-v="${s}">${s.charAt(0).toUpperCase() + s.slice(1)}</button>`).join(' ') + ` <button class="btn s o" data-act="ubah" data-id="${b.id}">Ubah Jadwal</button>`);
+  const aksi = b => {
+    const bayar = +b.dibayar ? '<span class="st dikonfirmasi">Lunas</span> ' : b.status !== 'batal' ? `<button class="btn s" data-act="isibayar" data-kode="${esc(b.kode)}">Catat Bayar</button> ` : '';
+    const status = b.status === 'menunggu' ? ['dikonfirmasi', 'batal'] : b.status === 'dikonfirmasi' ? ['selesai', 'batal'] : [];
+    const tombol = status.map(v => `<button class="btn s o" data-act="status" data-id="${b.id}" data-v="${v}">${v === 'dikonfirmasi' ? 'Konfirmasi' : v === 'selesai' ? 'Selesai' : 'Batal'}</button>`).join(' ');
+    const jadwal = ['menunggu', 'dikonfirmasi'].includes(b.status) ? ` <button class="btn s o" data-act="ubah" data-id="${b.id}">Ubah Jadwal</button>` : '';
+    return bayar + tombol + jadwal;
+  };
   return `<section class="dash-view booking-panel" data-dash-view="booking"><div class="booking-panel-heading"><div><span class="admin-eyebrow">RESERVASI</span><h2>Booking & Jadwal</h2><p>Kelola jadwal dan status reservasi pelanggan.</p></div></div><label style="max-width:220px">Tanggal<input type="date" id="kt" value="${tgl}"></label><br>${bTable(bk, aksi)}
 </section><section class="dash-view payment-panel" data-dash-view="pembayaran"><div class="booking-panel-heading"><div><span class="admin-eyebrow">KASIR</span><h2>Pembayaran di Tempat</h2><p>Catat pembayaran pelanggan secara langsung.</p></div></div>${msg ? `<p class="note"><b>Tercatat</b>${esc(msg)}</p>` : ''}
 <form class="form" data-form="bayar"><label>Kode booking (kosongkan jika pelanggan datang langsung)<input name="kode_booking" placeholder="KA-XXXXXX"></label>
@@ -860,7 +866,7 @@ const ACT = {
     U = await api('/api/firebase', 'POST', { idToken }); FB.lib.signOut(FB.auth).catch(() => {}); // sesi dipegang server; sesi Firebase di browser tidak dipakai
     await refreshCsrf(); nav(); go(lanjut()); },
   keluar: async () => { await api('/api/keluar', 'POST'); U = null; await refreshCsrf(); nav(); go('/'); },
-  status: async e => { await api('/api/booking/' + e.dataset.id, 'PATCH', { status: e.dataset.v }); route(); },
+  status: async e => { try { const r = await api('/api/booking/' + e.dataset.id, 'PATCH', { status: e.dataset.v }); toast(r.pesan === 'ok' ? 'Status booking berhasil diperbarui.' : r.pesan); await route(); } catch (x) { toast(x.message || 'Status booking gagal diperbarui.'); } },
   ubah: async e => { const t = prompt('Tanggal baru (YYYY-MM-DD):'); if (!t) return; const j = prompt('Jam baru (mis. 14:00):'); if (!j) return;
     try { await api('/api/booking/' + e.dataset.id, 'PATCH', { tanggal: t, jam: j }); route(); } catch (x) { toast(x.message); } },
   batalku: async e => { if (confirm('Batalkan booking ini?')) { try { await api(`/api/booking/${e.dataset.id}/batal`, 'PATCH'); route(); } catch (x) { toast(x.message); } } },
@@ -929,9 +935,9 @@ const FORM = {
     route();
   },
   password: async (d, f) => { toast((await api('/api/akun/password', 'POST', d)).pesan); f.reset(); },
-  pengaturan: async d => { toast((await api('/api/admin/pengaturan', 'PUT', d)).pesan); reload(); },
+  pengaturan: async d => { const r = await api('/api/admin/pengaturan', 'PUT', d); await reload(); toast(r.pesan); },
   staf: async d => toast((await api('/api/admin/staf', 'POST', d)).pesan),
-  crud: async (d, f) => { const id = d._id; delete d._id; const t = f.dataset.t; await api(id ? `/api/admin/${t}/${id}` : '/api/admin/' + t, id ? 'PUT' : 'POST', d); toast('Tersimpan.'); reload(); }
+  crud: async (d, f) => { const id = d._id; delete d._id; const t = f.dataset.t; await api(id ? `/api/admin/${t}/${id}` : '/api/admin/' + t, id ? 'PUT' : 'POST', d); await reload(); toast('Tersimpan.'); }
 };
 // Foto yang gagal dimuat diganti ikon (handler inline diblokir CSP, jadi memakai listener global).
 document.addEventListener('error', e => { const i = e.target; if (i && i.tagName === 'IMG' && i.closest('.ph')) { const t = document.createElement('span'); t.innerHTML = uiIcon('scissors', 24); i.replaceWith(t); } }, true);
