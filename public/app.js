@@ -25,6 +25,7 @@ const uiIcon = (name, size = 22) => {
     chair: '<path d="M7 10V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v5M5 10h14l1 5H4l1-5ZM7 15v6M17 15v6"/>',
     massage: '<circle cx="12" cy="5" r="2"/><path d="m8 11 4-2 4 2M8 11l-2 5 4 2 2 3 2-3 4-2-2-5"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    mapPin: '<path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',
     camera: '<path d="M14 5h-4L8 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-4l-2-2Z"/><circle cx="12" cy="13" r="3"/>',
     alert: '<path d="m10.3 3.9-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3l-8-14a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/>',
     sparkles: '<path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3ZM19 14l1.2 2.8L23 18l-2.8 1.2L19 22l-1.2-2.8L15 18l2.8-1.2L19 14Z"/>',
@@ -40,12 +41,13 @@ const hargaTxt = l => l.harga ? rp(l.harga) : esc(l.keterangan);
 const promoCards = () => D.promo.map(p => `<div class="card"><h3>${uiIcon('tag', 18)} ${esc(p.judul)}</h3><p class="mut">${esc(p.deskripsi)}</p></div>`).join('');
 const layananCards = () => D.layanan.map(l => `<div class="card"><h3>${esc(l.nama)}</h3><p class="price">${hargaTxt(l)}</p>${l.harga && l.keterangan ? `<p class="mut">${esc(l.keterangan)}</p>` : ''}</div>`).join('');
 const capsterCards = () => D.capster.map(c => `<div class="card">${ph(c.foto, uiIcon('scissors', 34), 'Capster ' + c.nama + ' – Karua Barbershop Makassar')}<h3>${esc(c.nama)}</h3><p><b>Keahlian:</b> ${esc(c.keahlian)}</p><p class="mut">${esc(c.pengalaman)}</p><br><a class="btn s" href="/booking?capster=${c.id}" data-l>Booking Capster Ini</a></div>`).join('');
-const galeriCards = list => list.map(g => `<div class="card" style="padding:12px;cursor:pointer" data-act="lb" data-src="${esc(g.foto)}" data-alt="${esc(g.judul)}">${ph(g.foto, uiIcon('scissors', 34), g.judul + (g.kategori ? ' – gaya ' + g.kategori : '') + ' di Karua Barbershop Makassar')}<b>${esc(g.judul)}</b> <span class="st">${esc(g.kategori)}</span></div>`).join('');
+const galeriCards = list => list.map(g => `<div class="card gallery-card" data-act="lb" data-src="${esc(g.foto)}" data-alt="${esc(g.judul)}" title="Lihat foto ${esc(g.judul)}">${ph(g.foto, uiIcon('scissors', 34), g.judul + (g.kategori ? ' – gaya ' + g.kategori : '') + ' di Karua Barbershop Makassar')}<div class="gallery-card-info"><b>${esc(g.judul)}</b>${g.kategori ? `<span class="st">${esc(g.kategori)}</span>` : ''}</div></div>`).join('');
 const bRow = (b, aksi = '') => `<tr><td>${esc(b.kode)}</td><td>${esc(b.tanggal)} ${esc(b.jam)}</td><td>${esc(b.nama_pelanggan)}</td><td>${esc(b.layanan)}<br><small class="mut">${esc(b.capster)}</small>${b.catatan ? `<br><small>${uiIcon('note', 14)} ${esc(b.catatan)}</small>` : ''}${b.id_tryon && U && U.peran !== 'pelanggan' ? `<br><button class="btn s o" data-act="lihattryon" data-id="${b.id_tryon}">Lihat Model Pilihan</button>` : ''}</td><td><span class="st ${esc(b.status)}">${esc(b.status)}</span></td><td>${aksi}</td></tr>`;
 const bTable = (rows, aksi) => `<div class="tw"><table><tr><th>Kode</th><th>Jadwal</th><th>Pelanggan</th><th>Layanan / Capster</th><th>Status</th><th></th></tr>${rows.length ? rows.map(b => bRow(b, aksi ? aksi(b) : '')).join('') : '<tr><td colspan="6" class="mut">Belum Ada Booking.</td></tr>'}</table></div>`;
 
 // ---------- halaman ----------
 const P = {}, A = {};
+let dashTabAktif = '';
 
 // ---------- KARUA DASHBOARD COMPONENTS ----------
 const dashIcons = {
@@ -73,25 +75,31 @@ const dashMenu = role => {
       ['chart', 'Laporan', 'laporan'],
       ['users', 'Kelola Konten', 'konten'],
       ['settings', 'Pengaturan', 'pengaturan'],
-      ['users', 'Akun Staf', 'staf']
+      ['users', 'Akun Staf', 'staf'],
+      ['users', 'Email Marketing', 'email'],
+      ['settings', 'Pengaturan Akun', 'akun']
     ],
     kasir: [
       ['calendar', 'Booking Hari Ini', 'booking'],
       ['payment', 'Pembayaran', 'pembayaran'],
-      ['history', 'Riwayat Transaksi', 'transaksi']
+      ['history', 'Riwayat Transaksi', 'transaksi'],
+      ['settings', 'Pengaturan Akun', 'akun']
     ],
     capster: [
       ['overview', 'Ringkasan', 'ringkasan'],
-      ['calendar', 'Jadwal Saya', 'jadwal']
+      ['calendar', 'Jadwal Saya', 'jadwal'],
+      ['settings', 'Pengaturan Akun', 'akun']
     ],
     pelanggan: [
       ['overview', 'Ringkasan', 'ringkasan'],
       ['calendar', 'Booking Saya', 'booking'],
       ['payment', 'Pembayaran', 'pembayaran'],
       ['history', 'Riwayat Booking', 'riwayat'],
-      ['scissors', 'AI Try-On', 'tryon']
+      ['scissors', 'AI Try-On', 'tryon'],
+      ['settings', 'Pengaturan Akun', 'akun']
     ]
   };
+
   return menus[role] || [];
 };
 
@@ -103,11 +111,11 @@ const keunggulanHtml = () => [['scissors', 'Pelayanan capster', 'Dua capster kam
 const caraBooking = () => [['Pilih Layanan', 'Cukur, cukur dan cuci, paket dengan pijat, creambath, atau warna rambut.'],
   ['Pilih Capster, Tanggal, dan Jam', 'Hanya jam yang masih kosong yang bisa dipilih, jadi jadwal tidak bentrok.'],
   ['Coba Gaya Rambut dengan AI (Opsional)', 'Lihat gaya yang cocok lewat Virtual Try-On, lalu tulis di catatan booking.'],
-  ['Bayar dan Simpan Kode Booking', D.bayarOnline ? 'Bayar online atau bayar di tempat. Tunjukkan kode booking ke kasir saat datang.' : 'Bayar di tempat. Tunjukkan kode booking ke kasir saat datang.']]
+  ['Bayar dan Simpan Kode Booking', D.bayarOnline ? 'Bayar QRIS atau bayar di tempat. Tunjukkan kode booking ke kasir saat datang.' : 'Bayar di tempat. Tunjukkan kode booking ke kasir saat datang.']]
   .map(([j, t], i) => `<div class="card"><h3>${i + 1}. ${j}</h3><p class="mut">${t}</p></div>`).join('');
 const lokasiHtml = () => { const s = D.pengaturan || {}, q = encodeURIComponent('Karua Barbershop ' + (s.alamat || 'Jl. Sultan Alauddin 2 No. 5, Makassar')),
     ext = (href, t, kelas = '') => href ? `<a ${kelas ? `class="${kelas}" ` : ''}href="${esc(href)}" target="_blank" rel="noopener">${t}</a>` : '';
-  return `<div class="grid"><div class="card"><h3>📍 Karua Barbershop</h3><p>${esc(s.alamat)}</p><p><b>Jam buka:</b> setiap hari, 10.00–22.00</p>
+  return `<div class="grid"><div class="card"><h3>${uiIcon('mapPin', 20)} Karua Barbershop</h3><p>${esc(s.alamat)}</p><p><b>Jam buka:</b> setiap hari, 10.00–22.00</p>
 <p class="row">${ext(s.maps, 'Buka di Google Maps', 'btn')}${ext(s.wa && 'https://wa.me/' + s.wa, 'Chat WhatsApp', 'btn o')}</p>
 <p class="mut">Ikuti kami di ${ext(s.ig, 'Instagram')} dan ${ext(s.tiktok, 'TikTok')}</p></div>
 <div class="card" style="padding:0;overflow:hidden"><iframe title="Peta lokasi Karua Barbershop Makassar" src="https://www.google.com/maps?q=${q}&output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade" style="border:0;width:100%;min-height:300px;display:block"></iframe></div></div>`; };
@@ -129,9 +137,10 @@ P['/layanan'] = () => `<section class="wrap"><h1>Harga &amp; Layanan</h1><p clas
 <div class="grid">${D.produk.map(p => `<div class="card"><h3>${esc(p.nama)}</h3><p class="mut">${esc(p.deskripsi)}</p></div>`).join('')}</div></section>`;
 
 let kat = 'Semua';
-P['/galeri'] = () => { const ks = ['Semua', ...new Set(D.galeri.map(g => g.kategori).filter(Boolean))];
-  return `<section class="wrap"><h1>Galeri Hasil Potongan</h1><div class="chips">${ks.map(k => `<button class="chip ${k === kat ? 'on' : ''}" data-act="kat" data-k="${esc(k)}">${esc(k)}</button>`).join('')}</div>
-  <div class="grid">${galeriCards(D.galeri.filter(g => kat === 'Semua' || g.kategori === kat))}</div></section>`; };
+P['/galeri'] = () => { const data = D.galeri || [], ks = ['Semua', ...new Set(data.map(g => g.kategori).filter(Boolean))], hasil = data.filter(g => kat === 'Semua' || g.kategori === kat);
+  return `<section class="wrap gallery-page"><header class="gallery-intro"><span class="gallery-eyebrow">KARUA BARBERSHOP · MAKASSAR</span><h1>Galeri Hasil Potongan</h1><p>Temukan inspirasi gaya rambut dari hasil karya capster Karua Barbershop.</p><div class="gallery-total">${hasil.length} ${hasil.length === 1 ? 'Foto' : 'Foto'} ditampilkan</div></header>
+  <div class="chips gallery-filters" aria-label="Filter kategori galeri">${ks.map(k => `<button type="button" class="chip ${k === kat ? 'on' : ''}" data-act="kat" data-k="${esc(k)}" aria-pressed="${k === kat}">${esc(k)}</button>`).join('')}</div>
+  <div class="grid gallery-grid">${hasil.length ? galeriCards(hasil) : '<p class="gallery-empty">Belum ada foto untuk kategori ini.</p>'}</div></section>`; };
 P['/capster'] = () => `<section class="wrap"><h1>Profil Capster</h1><div class="grid">${capsterCards()}</div></section>`;
 
 // --- Try-on ---
@@ -393,7 +402,32 @@ const FLD = { layanan: [['nama', 'Nama'], ['harga', 'Harga (kosongkan jika menye
   produk: [['nama', 'Nama'], ['deskripsi', 'Deskripsi']], galeri: [['judul', 'Judul'], ['kategori', 'Kategori'], ['foto', 'Foto (URL atau unggah)']],
   capster: [['nama', 'Nama'], ['keahlian', 'Keahlian'], ['pengalaman', 'Pengalaman'], ['foto', 'Foto (URL atau unggah)'], ['aktif', 'Aktif (1/0)']] };
 const buktiBtn = x => x.status === 'berhasil' ? `<button class="btn s o" data-act="bukti" data-id="${x.id}">Bukti</button>` : '';
-const trxTable = (rows, bukti = false) => `<div class="tw"><table><tr><th>Waktu</th><th>Kode</th><th>Pelanggan / Layanan</th><th>Metode</th><th>Total</th><th>Status</th>${bukti ? '<th></th>' : ''}</tr>${rows.length ? rows.map(x => `<tr><td>${esc((x.paid_at || x.created_at || '').slice(5, 16))}</td><td>${esc(x.kode_booking || x.kode_order)}</td><td>${esc(x.nama_pelanggan)}<br><small class="mut">${esc(x.layanan)}</small></td><td>${esc(x.metode)}${x.kembalian != null && x.metode === 'tunai' ? `<br><small class="mut">Kembali ${rp(x.kembalian)}</small>` : ''}</td><td>${rp(x.total)}</td><td><span class="st ${x.status === 'berhasil' ? 'dikonfirmasi' : x.status === 'menunggu' ? '' : 'batal'}">${esc(x.status)}</span></td>${bukti ? `<td>${buktiBtn(x)}${x.metode === 'online' && x.status === 'menunggu' ? ` <button class="btn s o" data-act="sinkron" data-id="${x.id}">Cek Status</button>` : ''}</td>` : ''}</tr>`).join('') : `<tr><td colspan="${bukti ? 7 : 6}" class="mut">Belum Ada Transaksi.</td></tr>`}</table></div>`;
+const aksiBuktiQris = x => {
+  if (x.metode !== 'qris' || x.status !== 'menunggu' || x.status_bukti !== 'menunggu_verifikasi' || !x.bukti_qris) return '';
+  return `<div class="qris-review-actions"><button type="button" class="btn s o" data-act="lihatBuktiQris" data-url="${esc(x.bukti_qris)}">Lihat Bukti</button>
+    <button class="btn s" data-act="verifikasiQris" data-aksi="terima" data-id="${x.id}">Terima</button>
+    <button class="btn s o" data-act="verifikasiQris" data-aksi="tolak" data-id="${x.id}">Tolak</button></div>`;
+};
+const labelStatus = s => ({
+  berhasil: 'Berhasil',
+  menunggu: 'Menunggu',
+  batal: 'Dibatalkan',
+  dibatalkan: 'Dibatalkan',
+  menunggu_verifikasi: 'Menunggu Verifikasi',
+  diterima: 'Diterima',
+  ditolak: 'Ditolak'
+}[s] || String(s || '').replaceAll('_', ' ').replace(/\\b\\w/g, x => x.toUpperCase()));
+
+const badgePembayaran = x => {
+  const status = x.metode === 'qris' && x.status_bukti && x.status_bukti !== 'belum_dikirim'
+    ? (x.status_bukti === 'diterima' ? 'Berhasil · Diterima' : labelStatus(x.status_bukti))
+    : labelStatus(x.status);
+  const kelas = x.status === 'berhasil' || x.status_bukti === 'diterima'
+    ? 'dikonfirmasi' : x.status === 'menunggu' ? 'menunggu' : 'batal';
+  return `<span class="st payment-status ${kelas}">${esc(status)}</span>`;
+};
+
+const trxTable = (rows, bukti = false) => `<div class="tw"><table><tr><th>Waktu</th><th>Kode</th><th>Pelanggan / Layanan</th><th>Metode</th><th>Total</th><th>Status</th>${bukti ? '<th>Aksi</th>' : ''}</tr>${rows.length ? rows.map(x => `<tr><td>${esc((x.paid_at || x.created_at || '').slice(5, 16))}</td><td>${esc(x.kode_booking || x.kode_order)}</td><td>${esc(x.nama_pelanggan)}<br><small class="mut">${esc(x.layanan)}</small></td><td>${esc(x.metode)}${x.kembalian != null && x.metode === 'tunai' ? `<br><small class="mut">Kembali ${rp(x.kembalian)}</small>` : ''}</td><td>${rp(x.total)}</td><td>${badgePembayaran(x)}</td>${bukti ? `<td>${buktiBtn(x)}${aksiBuktiQris(x)}${x.metode === 'online' && x.status === 'menunggu' ? ` <button class="btn s o" data-act="sinkron" data-id="${x.id}">Cek Status</button>` : ''}</td>` : ''}</tr>`).join('') : `<tr><td colspan="${bukti ? 7 : 6}" class="mut">Belum Ada Transaksi.</td></tr>`}</table></div>`;
 let rekapData = null;
 const rekapBookingHtml = rb => { const st = ['menunggu', 'dikonfirmasi', 'selesai', 'batal'], cs = [...new Set(rb.rows.map(x => x.capster))];
   return `<h3 style="margin-top:18px">Rekap booking per capster · ${esc(rb.dari)} s/d ${esc(rb.sampai)}</h3><div class="tw"><table><tr><th>Capster</th>${st.map(x => `<th>${x}</th>`).join('')}<th>Total</th></tr>${cs.map(c => { const j = x => rb.rows.filter(r => r.capster === c && r.status === x).reduce((t, r) => t + r.jumlah, 0); return `<tr><td>${esc(c)}</td>${st.map(x => `<td>${j(x)}</td>`).join('')}<td>${st.reduce((t, x) => t + j(x), 0)}</td></tr>`; }).join('') || '<tr><td colspan="6" class="mut">Tidak ada booking pada periode ini.</td></tr>'}</table></div>`; };
@@ -412,36 +446,122 @@ const kasirPanel = async () => { const tgl = kasirPanel.t || today(), [bk, lb, t
   const gagal = online.filter(x => ['gagal', 'kedaluwarsa'].includes(x.status));
   const nominal = rows => rows.reduce((sum, x) => sum + Number(x.total || 0), 0);
   const aksi = b => (+b.dibayar ? '<span class="st dikonfirmasi">Lunas</span> ' : b.status !== 'batal' ? `<button class="btn s" data-act="isibayar" data-kode="${esc(b.kode)}">Catat Bayar</button> ` : '') + (b.status === 'batal' || b.status === 'selesai' ? '' : ['dikonfirmasi', 'selesai', 'batal'].map(s => `<button class="btn s o" data-act="status" data-id="${b.id}" data-v="${s}">${s.charAt(0).toUpperCase() + s.slice(1)}</button>`).join(' ') + ` <button class="btn s o" data-act="ubah" data-id="${b.id}">Ubah Jadwal</button>`);
-  return `<section class="dash-view" data-dash-view="booking"><h2>Booking & Jadwal</h2><label style="max-width:220px">Tanggal<input type="date" id="kt" value="${tgl}"></label><br>${bTable(bk, aksi)}
-</section><section class="dash-view" data-dash-view="pembayaran"><h2>Pembayaran di Tempat</h2>${msg ? `<p class="note"><b>Tercatat</b>${esc(msg)}</p>` : ''}
+  return `<section class="dash-view booking-panel" data-dash-view="booking"><div class="booking-panel-heading"><div><span class="admin-eyebrow">RESERVASI</span><h2>Booking & Jadwal</h2><p>Kelola jadwal dan status reservasi pelanggan.</p></div></div><label style="max-width:220px">Tanggal<input type="date" id="kt" value="${tgl}"></label><br>${bTable(bk, aksi)}
+</section><section class="dash-view payment-panel" data-dash-view="pembayaran"><div class="booking-panel-heading"><div><span class="admin-eyebrow">KASIR</span><h2>Pembayaran di Tempat</h2><p>Catat pembayaran pelanggan secara langsung.</p></div></div>${msg ? `<p class="note"><b>Tercatat</b>${esc(msg)}</p>` : ''}
 <form class="form" data-form="bayar"><label>Kode booking (kosongkan jika pelanggan datang langsung)<input name="kode_booking" placeholder="KA-XXXXXX"></label>
 <label>Nama pelanggan (tanpa booking)<input name="nama_pelanggan" maxlength="80"></label><label>Layanan (tanpa booking)<select name="id_layanan">${opt(D.layanan.map(l => [l.id, l.nama + (l.harga ? ' – ' + rp(l.harga) : '')]))}</select></label>
 <label>Total (hanya untuk layanan berharga menyesuaikan)<input name="total" type="number" min="0" inputmode="numeric"></label>
 <label>Metode<select name="metode">${opt([['tunai', 'Tunai'], ['qris', 'QRIS']])}</select></label><label>Uang diterima (tunai)<input name="uang_diterima" type="number" min="0" inputmode="numeric"></label>
 ${D.promoAturan && D.promoAturan.potongan > 0 ? `<label><span><input type="checkbox" name="tanpa_promo" style="width:auto;margin-right:8px">Jangan terapkan potongan promo jam ${jamTxt(D.promoAturan.mulai)}–${jamTxt(D.promoAturan.selesai)}</span></label><p class="mut">Potongan ${rp(D.promoAturan.potongan)} diterapkan otomatis sesuai jam booking (atau jam sekarang bila tanpa booking) untuk layanan rambut berharga tetap.</p>` : ''}
 <button class="btn">Catat Pembayaran</button></form>
-</section><section class="dash-view" data-dash-view="transaksi"><h2>Riwayat Transaksi · ${esc(tgl)}</h2><p class="mut">${tr.ringkasan.jumlah} transaksi berhasil · total <b>${rp(tr.ringkasan.total)}</b> (tunai ${rp(tr.ringkasan.tunai)}, QRIS ${rp(tr.ringkasan.qris)}, online ${rp(tr.ringkasan.online)})</p>
+</section><section class="dash-view transaction-panel" data-dash-view="transaksi"><div class="booking-panel-heading"><div><span class="admin-eyebrow">RIWAYAT KEUANGAN</span><h2>Riwayat Transaksi</h2><p>Catatan transaksi tanggal ${esc(tgl)}.</p></div></div><p class="mut">${tr.ringkasan.jumlah} transaksi berhasil · total <b>${rp(tr.ringkasan.total)}</b> (tunai ${rp(tr.ringkasan.tunai)}, QRIS ${rp(tr.ringkasan.qris)}, online ${rp(tr.ringkasan.online)})</p>
 <div class="mut" style="display:flex;gap:18px;flex-wrap:wrap;margin:12px 0;padding:14px;border:1px solid #e5ded2;border-radius:10px">
   <span>Online Menunggu: <b>${menunggu.length}</b> · ${rp(nominal(menunggu))}</span>
   <span>Online Berhasil: <b>${berhasil.length}</b> · ${rp(nominal(berhasil))}</span>
   <span>Online Gagal/Kedaluwarsa: <b>${gagal.length}</b></span>
 </div>${trxTable(tr.rows, true)}
-</section><section class="dash-view" data-dash-view="booking"><h2>Tambah Booking Langsung</h2><form class="form" data-form="manual"><label>Nama pelanggan<input name="nama_pelanggan" required></label>
+</section><section class="dash-view booking-panel booking-create-panel" data-dash-view="booking"><div class="booking-panel-heading"><div><span class="admin-eyebrow">RESERVASI BARU</span><h2>Tambah Booking Langsung</h2><p>Buat reservasi untuk pelanggan yang datang langsung.</p></div></div><form class="form" data-form="manual"><label>Nama pelanggan<input name="nama_pelanggan" required></label>
 <label>Layanan<select name="id_layanan">${opt(D.layanan.map(l => [l.id, l.nama]))}</select></label><label>Capster<select name="id_capster">${opt(D.capster.map(c => [c.id, c.nama]))}</select></label>
 <label>Tanggal<input type="date" name="tanggal" min="${today()}" value="${tgl}" required></label><label>Jam<select name="jam">${opt(D.jam.map(j => [j, j]))}</select></label><button class="btn">Tambah</button></form>
-<h2 style="margin-top:30px">Hari Libur Capster</h2><form class="form" data-form="libur"><label>Capster<select name="id_capster">${opt(D.capster.map(c => [c.id, c.nama]))}</select></label><label>Tanggal<input type="date" name="tanggal" min="${today()}" required></label><button class="btn o">Tandai Libur</button></form>
+<div class="booking-subsection"><h2>Hari Libur Capster</h2><p class="mut">Atur tanggal libur masing-masing capster.</p></div><form class="form" data-form="libur"><label>Capster<select name="id_capster">${opt(D.capster.map(c => [c.id, c.nama]))}</select></label><label>Tanggal<input type="date" name="tanggal" min="${today()}" required></label><button class="btn o">Tandai Libur</button></form>
 <p>${lb.map(l => `<span class="st">${esc(l.nama)} · ${esc(l.tanggal)} <a href="#" data-act="hapuslibur" data-c="${l.id_capster}" data-t="${esc(l.tanggal)}">✕</a></span> `).join('')}</p></section>`; };
-const adminPanel = async () => { const [r, semuaCapster] = await Promise.all([api('/api/ringkasan'), api('/api/admin/capster')]), t = Object.keys(FLD);
+const adminPanel = async () => { const [r, semuaCapster, emailPelanggan, emailRiwayat] = await Promise.all([api('/api/ringkasan'), api('/api/admin/capster'), api('/api/admin/email/pelanggan').catch(() => []), api('/api/admin/email/riwayat').catch(() => [])]), t = Object.keys(FLD);
   const labelTampil = s => String(s).replace(/_/g, ' ').replace(/\b[a-z]/g, c => c.toUpperCase());
   const form = k => `<form class="form" data-form="crud" data-t="${k}"><input type="hidden" name="_id">${FLD[k].map(([n, l]) => `<label>${l}<input name="${n}">${['foto', 'gambar'].includes(n) ? '<input type="file" accept="image/png,image/jpeg,image/webp" data-up>' : ''}</label>`).join('')}<button class="btn s">Simpan</button></form>`;
   const items = k => `<div class="admin-content-list">${(k === 'capster' ? semuaCapster : D[k]).map(x => `<div class="admin-content-item"><b class="admin-content-name">${esc(x.nama || x.judul)}</b><div class="admin-content-actions"><button type="button" class="btn s o" data-act="edit" data-t="${k}" data-row="${esc(JSON.stringify(x))}">Ubah</button><button type="button" class="btn s o" data-act="hapus" data-t="${k}" data-id="${x.id}">Hapus</button></div></div>`).join('')}</div>`;
   const P_ = D.pengaturan;
-  return `<section class="dash-view" data-dash-view="ringkasan"><div class="grid"><div class="card"><b>${r.hariIni}</b><br>Booking Hari Ini</div><div class="card"><b>${r.menunggu}</b><br>Menunggu Konfirmasi</div><div class="card"><b>${r.selesai}</b><br>Selesai</div><div class="card"><b>${r.total}</b><br>Total Booking</div><div class="card"><b>${rp(r.omzetHariIni)}</b><br>Pemasukan Hari Ini</div></div></section><section class="dash-view" data-dash-view="konten"><h2>Kelola Konten</h2>${t.map(k => `<details><summary>${labelTampil(k)}</summary>${items(k)}${form(k)}</details>`).join('')}</section>
-<section class="dash-view" data-dash-view="pengaturan"><h2>Pengaturan</h2><details><summary>Kontak &amp; Media Sosial</summary><form class="form" data-form="pengaturan">${[['wa', 'WhatsApp (628xxx)'], ['maps', 'Link Google Maps'], ['ig', 'Instagram'], ['tiktok', 'TikTok'], ['alamat', 'Alamat']].map(([n, l]) => `<label>${l}<input name="${n}" value="${esc(P_[n])}"></label>`).join('')}<button class="btn s">Simpan</button></form></details></section>
+  return `<section class="dash-view admin-overview" data-dash-view="ringkasan">
+  <div class="admin-overview-heading">
+    <div>
+      <span class="admin-eyebrow">WORKSPACE / OVERVIEW</span>
+      <h2>Ringkasan Operasional</h2>
+      <p>Pantau aktivitas dan performa Karua Barbershop.</p>
+    </div>
+    <span class="admin-overview-date">${today()}</span>
+  </div>
+  <div class="admin-stat-grid">
+    <article class="admin-stat-card">
+      <div class="admin-stat-top"><span class="admin-stat-icon">${dashIcon('calendar', 21)}</span><span class="admin-stat-caption">HARI INI</span></div>
+      <div class="admin-stat-value">${r.hariIni}</div>
+      <div class="admin-stat-label">Booking Hari Ini</div>
+      <div class="admin-stat-note">Reservasi pada hari ini</div>
+    </article>
+    <article class="admin-stat-card">
+      <div class="admin-stat-top"><span class="admin-stat-icon">${dashIcon('users', 21)}</span><span class="admin-stat-caption">PERLU TINDAKAN</span></div>
+      <div class="admin-stat-value">${r.menunggu}</div>
+      <div class="admin-stat-label">Menunggu Konfirmasi</div>
+      <div class="admin-stat-note">Booking yang perlu diperiksa</div>
+    </article>
+    <article class="admin-stat-card">
+      <div class="admin-stat-top"><span class="admin-stat-icon">${dashIcon('check', 21)}</span><span class="admin-stat-caption">SELESAI</span></div>
+      <div class="admin-stat-value">${r.selesai}</div>
+      <div class="admin-stat-label">Booking Selesai</div>
+      <div class="admin-stat-note">Layanan yang telah diselesaikan</div>
+    </article>
+    <article class="admin-stat-card">
+      <div class="admin-stat-top"><span class="admin-stat-icon">${dashIcon('chart', 21)}</span><span class="admin-stat-caption">KESELURUHAN</span></div>
+      <div class="admin-stat-value">${r.total}</div>
+      <div class="admin-stat-label">Total Booking</div>
+      <div class="admin-stat-note">Seluruh data booking tercatat</div>
+    </article>
+    <article class="admin-stat-card admin-stat-revenue">
+      <div class="admin-stat-top"><span class="admin-stat-icon">${dashIcon('payment', 21)}</span><span class="admin-stat-caption">PENDAPATAN HARI INI</span></div>
+      <div class="admin-stat-value">${rp(r.omzetHariIni)}</div>
+      <div class="admin-stat-label">Pemasukan Hari Ini</div>
+      <div class="admin-stat-note">Total pemasukan yang tercatat hari ini</div>
+    </article>
+  </div>
+</section><section class="dash-view" data-dash-view="konten"><h2>Kelola Konten</h2>${t.map(k => `<details><summary>${labelTampil(k)}</summary>${items(k)}${form(k)}</details>`).join('')}</section>
+<section class="dash-view" data-dash-view="pengaturan"><h2>Pengaturan</h2><details><summary>Kontak &amp; Media Sosial</summary><form class="form" data-form="pengaturan">${[['wa', 'WhatsApp (628xxx)'], ['maps', 'Link Google Maps'], ['ig', 'Instagram'], ['tiktok', 'TikTok'], ['alamat', 'Alamat']].map(([n, l]) => `<label>${l}<input name="${n}" value="${esc(P_[n])}"></label>`).join('')}
+<label>Foto QRIS Karua
+  <input type="file" accept="image/png,image/jpeg,image/webp" data-up>
+  <input name="qris_foto" value="${esc(P_.qris_foto || '')}" placeholder="URL foto QRIS akan terisi setelah upload">
+  <small class="mut">Pilih foto QRIS resmi Karua, lalu tekan Simpan.</small>
+</label>
+<button class="btn s">Simpan</button></form></details></section>
 <section class="dash-view" data-dash-view="laporan"><h2>Laporan</h2><details><summary>Rekap Transaksi</summary><form class="form" data-form="rekap"><label>Dari<input type="date" name="dari" value="${today().slice(0, 8)}01" required></label><label>Sampai<input type="date" name="sampai" value="${today()}" required></label>
 <label>Rekap per<select name="periode">${opt([['harian', 'Hari'], ['bulanan', 'Bulan']])}</select></label><button class="btn s">Tampilkan</button></form><div id="rekap"></div></details></section>
-<section class="dash-view" data-dash-view="staf"><h2>Akun Staf</h2><details><summary>Buat Akun Staf</summary><form class="form" data-form="staf"><label>Nama<input name="nama" required></label><label>Email<input name="email" type="email" required></label><label>Password<input name="password" type="password" minlength="8" required></label><label>Peran<select name="peran">${opt([['capster', 'capster'], ['kasir', 'kasir'], ['admin', 'admin']])}</select></label><button class="btn s">Buat</button></form></details></section>`; };
-const passwordCard = () => `<section class="dash-password card"><h2>Pengaturan Akun</h2><p class="mut">Kelola keamanan akun Karua Barbershop.</p><details><summary>Ganti Password</summary><form class="form" data-form="password"><label>Password Lama (kosongkan bila akunmu dibuat lewat Google)<input name="lama" type="password" autocomplete="current-password"></label><label>Password Baru (8–72 karakter)<input name="baru" type="password" minlength="8" maxlength="72" required autocomplete="new-password"></label><button class="btn s">Simpan Password</button></form></details></section>`;
+<section class="dash-view" data-dash-view="staf"><h2>Akun Staf</h2><details><summary>Buat Akun Staf</summary><form class="form" data-form="staf"><label>Nama<input name="nama" required></label><label>Email<input name="email" type="email" required></label><label>Password<input name="password" type="password" minlength="8" required></label><label>Peran<select name="peran">${opt([['capster', 'capster'], ['kasir', 'kasir'], ['admin', 'admin']])}</select></label><button class="btn s">Buat</button></form></details></section>
+<section class="dash-view" data-dash-view="email">
+  <div class="email-marketing-head">
+    <h2>Email Marketing</h2>
+    <p class="mut">Kirim informasi dan promo kepada pelanggan yang sudah menyetujui email promosi.</p>
+    <p class="email-eligible-count"><b>${emailPelanggan.length}</b> pelanggan berlangganan aktif</p>
+  </div>
+  <div class="email-marketing-grid">
+    <form class="form card email-marketing-form" data-form="emailCampaign">
+      <h3>Buat Kampanye</h3>
+      <label>Target Penerima
+        <select name="mode">
+          <option value="semua">Semua pelanggan berlangganan</option>
+          <option value="pernah_booking">Pernah melakukan booking</option>
+          <option value="belum_booking">Belum pernah melakukan booking</option>
+          <option value="pilih">Pilih pelanggan satu per satu</option>
+        </select>
+      </label>
+      <label class="email-recipient-label">Pilih Pelanggan
+        <select name="recipients" multiple size="7">
+          ${emailPelanggan.map(x => `<option value="${x.id}">${esc(x.nama)} — ${esc(x.email)}</option>`).join('')}
+        </select>
+        <small class="mut">Pilihan ini digunakan jika target diatur ke Pilih pelanggan satu per satu.</small>
+      </label>
+      <label>Subjek Email<input name="subject" maxlength="180" required placeholder="Contoh: Promo spesial Karua Barbershop"></label>
+      <label>Isi Email<textarea name="body" rows="8" maxlength="6000" required placeholder="Tulis informasi atau promo untuk pelanggan..."></textarea></label>
+      <button class="btn s" type="submit">Kirim Kampanye</button>
+      <p class="mut">Penerima dibatasi maksimal 500 pelanggan per kampanye. Pengiriman memerlukan konfigurasi layanan email.</p>
+    </form>
+    <div class="card email-history">
+      <h3>Riwayat Kampanye</h3>
+      ${emailRiwayat.length ? `<div class="tw"><table><thead><tr><th>Subjek</th><th>Status</th><th>Penerima</th><th>Waktu</th></tr></thead><tbody>${emailRiwayat.map(x => `<tr><td>${esc(x.judul)}</td><td><span class="st ${esc(x.status)}">${esc(x.status)}</span></td><td>${Number(x.berhasil)}/${Number(x.total)} berhasil</td><td>${esc(x.created_at)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="mut">Belum ada kampanye email.</p>'}
+    </div>
+  </div>
+</section>`; };
+const passwordCard = async () => {
+  const pref = U?.peran === 'pelanggan' ? await api('/api/email/preferensi').catch(() => ({ aktif: false })) : null;
+  return `<section class="dash-view" data-dash-view="akun"><div class="dash-password card"><h2>Pengaturan Akun</h2><p class="mut">Kelola keamanan akun Karua Barbershop.</p>
+  ${pref ? `<form class="email-optin" data-form="emailPreferensi"><label><input type="checkbox" name="aktif" ${pref.aktif ? 'checked' : ''}> <span><b>Terima Email Promosi</b><small class="mut">Izinkan Karua Barbershop mengirim informasi promo dan penawaran melalui email. Kamu bisa berhenti kapan saja.</small></span></label><button class="btn s o" type="submit">Simpan Preferensi Email</button></form>` : ''}
+  <details><summary>Ganti Password</summary><form class="form" data-form="password"><label>Password Lama (kosongkan bila akunmu dibuat lewat Google)<input name="lama" type="password" autocomplete="current-password"></label><label>Password Baru (8–72 karakter)<input name="baru" type="password" minlength="8" maxlength="72" required autocomplete="new-password"></label><button class="btn s">Simpan Password</button></form></details></div></section>`;
+};
 P['/dashboard'] = async () => { if (!U) { history.replaceState(0, '', '/masuk'); return P['/masuk'](); }
   let h = `<section class="wrap">
     <header class="dash-topbar">
@@ -457,12 +577,12 @@ P['/dashboard'] = async () => { if (!U) { history.replaceState(0, '', '/masuk');
       if (D.bayarOnline) { let ubah = false; for (const x of tx.filter(t => t.status === 'menunggu' && t.snap_url).slice(0, 3)) { try { await api(`/api/pembayaran/${x.id}/sinkron`, 'POST'); ubah = true; } catch {} }
         if (ubah) [bk, tx] = await Promise.all([api('/api/booking'), api('/api/transaksi/saya')]); } // sinkron status setelah kembali dari halaman Midtrans
       const sel = bk.filter(b => b.status === 'selesai').length, aktif = b => ['menunggu', 'dikonfirmasi'].includes(b.status) && b.tanggal >= today();
-      const aksiPel = b => (+b.dibayar ? '<span class="st dikonfirmasi">Lunas</span> ' : '') + (['menunggu', 'dikonfirmasi'].includes(b.status) ? (D.bayarOnline && b.harga && !+b.dibayar ? `<button class="btn s" data-act="bayar" data-kode="${esc(b.kode)}">Bayar Online ${rp(Math.round(b.harga_bayar * D.bayarPersen / 100))}</button> ` : '') + (+b.dibayar ? '' : `<button class="btn s o" data-act="batalku" data-id="${b.id}">Batalkan</button>`) : '');
+      const aksiPel = b => (+b.dibayar ? '<span class="st dikonfirmasi">Lunas</span> ' : '') + (['menunggu', 'dikonfirmasi'].includes(b.status) ? (D.bayarOnline && b.harga && !+b.dibayar ? `<button class="btn s" data-act="bayar" data-kode="${esc(b.kode)}">Bayar QRIS ${rp(Math.round(b.harga_bayar * D.bayarPersen / 100))}</button> ` : '') + (+b.dibayar ? '' : `<button class="btn s o" data-act="batalku" data-id="${b.id}">Batalkan</button>`) : '');
       const aiOk = vt.filter(x => x.gambar).slice(0, 8);
       h += `<section class="dash-view" data-dash-view="ringkasan"><div class="card" style="max-width:420px"><b>Kartu Stempel</b><p class="price">${'★'.repeat(sel % 10)}${'☆'.repeat(10 - sel % 10)}</p><p class="mut">${sel % 10} dari 10 stempel${sel >= 10 ? ` · kamu sudah mengumpulkan ${Math.floor(sel / 10)}x gratis cukur (tunjukkan ke kasir)` : ' · 10 stempel = gratis cukur 1x'}</p></div>
 </section><section class="dash-view" data-dash-view="booking"><h2 style="margin-top:24px">Booking Mendatang</h2>${bTable(bk.filter(aktif), aksiPel)}<p><a class="btn" href="/booking" data-l>Booking Baru</a></p>
 </section><section class="dash-view" data-dash-view="riwayat"><h2 style="margin-top:30px">Riwayat Booking</h2>${bTable(bk.filter(b => !aktif(b)).reverse(), aksiPel)}
-</section><section class="dash-view" data-dash-view="pembayaran"><h2 style="margin-top:30px">Riwayat Pembayaran</h2><div class="tw"><table><tr><th>Kode</th><th>Layanan</th><th>Total</th><th>Metode</th><th>Status</th><th></th></tr>${tx.map(x => `<tr><td>${esc(x.kode_booking || x.kode_order)}</td><td>${esc(x.layanan)}</td><td>${rp(x.total)}</td><td>${esc(x.metode)}</td><td><span class="st ${x.status === 'berhasil' ? 'dikonfirmasi' : x.status === 'menunggu' ? '' : 'batal'}">${esc(x.status)}</span></td><td>${buktiBtn(x)}${x.status === 'menunggu' && x.snap_url ? `<button class="btn s" data-act="bayar" data-kode="${esc(x.kode_booking)}">Lanjut Bayar</button> <button class="btn s o" data-act="sinkron" data-id="${x.id}">Cek Status</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="mut">Belum ada pembayaran.</td></tr>'}</table></div>
+</section><section class="dash-view" data-dash-view="pembayaran"><h2 style="margin-top:30px">Riwayat Pembayaran</h2><div class="tw"><table><tr><th>Kode</th><th>Layanan</th><th>Total</th><th>Metode</th><th>Status</th><th></th></tr>${tx.map(x => `<tr><td>${esc(x.kode_booking || x.kode_order)}</td><td>${esc(x.layanan)}</td><td>${rp(x.total)}</td><td>${esc(x.metode)}</td><td>${badgePembayaran(x)}</td><td>${buktiBtn(x)}${x.metode === 'qris' && x.status === 'menunggu' && x.kode_booking ? `<button class="btn s" data-act="bayar" data-kode="${esc(x.kode_booking)}">${x.status_bukti === 'ditolak' ? 'Unggah Ulang Bukti' : x.status_bukti === 'menunggu_verifikasi' ? 'Lihat Tagihan' : 'Lanjut QRIS'}</button>` : ''}${x.metode === 'online' && x.status === 'menunggu' && x.snap_url ? `<button class="btn s" data-act="bayar" data-kode="${esc(x.kode_booking)}">Lanjut Bayar</button> <button class="btn s o" data-act="sinkron" data-id="${x.id}">Cek Status</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="mut">Belum ada pembayaran.</td></tr>'}</table></div>
 </section><section class="dash-view" data-dash-view="tryon"><h2 style="margin-top:30px">Hasil Try-On Tersimpan</h2><div class="thumbs">${aiOk.map(x => `<img src="${esc(x.gambar)}" alt="Hasil AI gaya ${esc(vtoName(x.gaya))}" loading="lazy">`).join('')}${to.map(x => `<img src="${esc(x.gambar)}" alt="Hasil try-on" loading="lazy">`).join('')}${!aiOk.length && !to.length ? '<span class="mut">Belum ada hasil try-on.</span>' : ''}</div><p><a href="/virtual-tryon" data-l>Buka Virtual Try-On AI →</a></p></section>`; }
     else if (U.peran === 'capster') {
       const jadwalCapster = await api('/api/booking?dari=' + today());
@@ -486,14 +606,19 @@ P['/dashboard'] = async () => { if (!U) { history.replaceState(0, '', '/masuk');
   } catch (e) { h += `<p class="note">${esc(e.message)}</p>`; }
   if (['admin', 'kasir', 'capster', 'pelanggan'].includes(U.peran)) {
     const role = U.peran;
-    const active = role === 'admin' || role === 'capster' || role === 'pelanggan'
-      ? 'ringkasan' : 'booking';
+    const menuKeys = dashMenu(role).map(([, , key]) => key);
+    if (!menuKeys.includes(dashTabAktif)) {
+      dashTabAktif = role === 'kasir' ? 'booking' : 'ringkasan';
+    }
+    const active = dashTabAktif;
     const headingEnd = h.indexOf('</header>') + 9;
     const heading = h.slice(0, headingEnd);
     let content = h.slice(headingEnd);
 
+    content += await passwordCard();
+
     content = content.replace(
-      /(<section class="dash-view" data-dash-view="([^"]+)")>/g,
+      /(<section\b[^>]*class="[^"]*\bdash-view\b[^"]*"[^>]*data-dash-view="([^"]+)"[^>]*)>/g,
       (match, tag, key) => key === active ? `${tag}>` : `${tag} hidden>`
     );
 
@@ -511,15 +636,14 @@ P['/dashboard'] = async () => { if (!U) { history.replaceState(0, '', '/masuk');
         <div class="dash-brand">
           <span class="dash-brand-mark">K</span>
           <div><b>KARUA BARBERSHOP</b><small>Workspace</small></div>
-          <span class="dash-side-footer">${dashIcon('users', 17)} ${esc(U.peran)}</span>
+
         </div>
         <nav class="dash-side-nav" aria-label="Navigasi dashboard">${tabs}</nav>
         <main class="dash-main">${content}</main>
-        ${passwordCard()}
       </div>
     </section>`;
   }
-  return h + passwordCard() + '</section>'; };
+  return h + await passwordCard() + '</section>'; };
 A['/dashboard'] = () => { const k = $('#kt'); if (k) k.onchange = () => { kasirPanel.t = k.value; route(); }; };
 
 // ---------- router & aksi ----------
@@ -541,6 +665,85 @@ window.onpopstate = route;
 const nav = () => $('#auth').innerHTML = U ? '<a href="/dashboard" data-l>Dashboard</a>' : '<a class="btn s o" href="/masuk" data-l>Masuk</a>';
 const refreshCsrf = async () => csrf = (await api('/api/csrf')).token;
 const reload = async () => { D = await api('/api/publik'); await route(); };
+
+// Modal pembayaran QRIS statis Karua.
+const tutupQris = () => {
+  document.getElementById('qris-payment-modal')?.remove();
+  document.body.style.overflow = '';
+};
+
+const bukaQrisModal = async (data) => {
+  tutupQris();
+  const modal = document.createElement('div');
+  modal.id = 'qris-payment-modal';
+  modal.className = 'snap-payment-modal';
+  modal.innerHTML = `<section class="snap-payment-panel qris-payment-panel" role="dialog" aria-modal="true" aria-labelledby="qris-payment-title">
+    <header class="snap-payment-header">
+      <div><h2 id="qris-payment-title">Pembayaran QRIS Karua</h2><p>Pindai QRIS dan bayar sesuai nominal berikut.</p></div>
+      <button type="button" class="snap-payment-close" aria-label="Tutup pembayaran">×</button>
+    </header>
+    <div class="qris-payment-content">
+      <p class="mut">Kode Transaksi</p>
+      <b class="qris-order-code">${esc(data.kode_order)}</b>
+      <div class="qris-amount">${rp(data.total)}</div>
+      <img class="qris-payment-image" src="${esc(data.qr_url)}" alt="QRIS resmi Karua Barbershop">
+      <p class="mut">Pindai kode QR di atas menggunakan aplikasi pembayaran yang mendukung QRIS. Pastikan nominal pembayaran sesuai.</p>
+      ${data.status_bukti === 'menunggu_verifikasi'
+        ? '<div class="note">Bukti pembayaran sudah dikirim dan sedang menunggu verifikasi kasir.</div>'
+        : `<form class="qris-proof-form" data-form="buktiQris" data-id="${Number(data.id)}">
+            <label>Unggah Bukti Pembayaran
+              <input type="file" name="bukti" accept="image/png,image/jpeg,image/webp" required>
+            </label>
+            <p class="mut">Format PNG, JPG, atau WEBP. Maksimal 1,4 MB.</p>
+            <button class="btn" type="submit">${data.status_bukti === 'ditolak' ? 'Unggah Ulang Bukti' : 'Kirim Bukti Pembayaran'}</button>
+          </form>`}
+    </div>
+  </section>`;
+  modal.querySelector('.snap-payment-close').addEventListener('click', tutupQris);
+  document.body.appendChild(modal);
+  document.body.style.overflow = 'hidden';
+};
+
+// Modal pratinjau bukti pembayaran Karua.
+const tutupBuktiModal = () => {
+  document.getElementById('karua-proof-modal')?.remove();
+  document.body.style.overflow = '';
+};
+
+const bukaBuktiModal = ({ judul, url, html }) => {
+  tutupBuktiModal();
+  const modal = document.createElement('div');
+  modal.id = 'karua-proof-modal';
+  modal.className = 'snap-payment-modal karua-proof-modal';
+  modal.innerHTML = `<section class="snap-payment-panel karua-proof-panel" role="dialog" aria-modal="true">
+    <header class="snap-payment-header">
+      <div><h2>${esc(judul)}</h2><p>Karua Barbershop</p></div>
+      <button type="button" class="snap-payment-close" aria-label="Tutup">×</button>
+    </header><div class="karua-proof-content"></div>
+  </section>`;
+  const content = modal.querySelector('.karua-proof-content');
+  if (url) {
+    const img = document.createElement('img');
+    img.className = 'karua-proof-image';
+    img.src = url;
+    img.alt = 'Bukti pembayaran QRIS';
+    content.appendChild(img);
+  } else if (html) {
+    const frame = document.createElement('iframe');
+    frame.className = 'karua-proof-receipt';
+    frame.title = 'Struk pembayaran Karua';
+    frame.srcdoc = html;
+    content.appendChild(frame);
+    frame.addEventListener('load', () => {
+      const btn = frame.contentDocument?.getElementById('cetak');
+      if (btn) btn.onclick = () => frame.contentWindow.print();
+    });
+  }
+  modal.querySelector('.snap-payment-close').addEventListener('click', tutupBuktiModal);
+  modal.addEventListener('click', e => { if (e.target === modal) tutupBuktiModal(); });
+  document.body.appendChild(modal);
+  document.body.style.overflow = 'hidden';
+};
 
 // Midtrans Snap Embed: pembayaran tampil langsung di dalam dashboard.
 let snapLoadPromise = null;
@@ -604,6 +807,8 @@ const ACT = {
     const root = e.closest('.dash-shell');
     if (!root) return;
     const target = e.dataset.dashTab;
+    if (!dashMenu(U?.peran).some(([, , key]) => key === target)) return;
+    dashTabAktif = target;
     root.querySelectorAll('[data-dash-view]').forEach(v => {
       v.hidden = v.dataset.dashView !== target;
     });
@@ -622,13 +827,31 @@ const ACT = {
   jam: e => { document.querySelectorAll('.slot').forEach(s => s.classList.remove('on')); e.classList.add('on'); $('[name=jam]').value = BK.jam = e.dataset.j; bkSummary(); },
   svc: e => { BK.lid = e.dataset.id; $('[name=id_layanan]').value = BK.lid; $('#svcs').innerHTML = svcCards(); bkSummary(); },
   bkkat: e => { BK.kat = e.dataset.k; document.querySelectorAll('#bkcats .chip').forEach(c => c.classList.toggle('on', c.dataset.k === BK.kat)); $('#svcs').innerHTML = svcCards(); },
-  bayar: async e => { const r = await api('/api/pembayaran/online', 'POST', { kode: e.dataset.kode }); await bukaSnapEmbed(r); },
+  bayar: async e => { const r = await api('/api/pembayaran/online', 'POST', { kode: e.dataset.kode }); await bukaQrisModal(r); },
+  verifikasiQris: async e => {
+    const aksi = e.dataset.aksi;
+    if (aksi === 'tolak' && !confirm('Tolak bukti pembayaran ini? Pelanggan dapat mengunggah ulang.')) return;
+    const r = await api('/api/pembayaran/' + e.dataset.id + '/verifikasi', 'POST', { aksi });
+    toast(r.pesan);
+    route();
+  },
   sinkron: async e => { const r = await api(`/api/pembayaran/${e.dataset.id}/sinkron`, 'POST'); toast('Status pembayaran: ' + r.status); route(); },
-  isibayar: e => { const f = document.querySelector('[data-form=bayar]'); f.kode_booking.value = e.dataset.kode; f.scrollIntoView({ block: 'center' }); f.metode.focus(); },
+  isibayar: async e => {
+    const kode = e.dataset.kode;
+    dashTabAktif = 'pembayaran';
+    await route();
+    const f = document.querySelector('[data-form=bayar]');
+    if (!f) return;
+    f.elements.kode_booking.value = kode;
+    f.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    f.elements.metode.focus();
+  },
   cetak: () => cetakRekap(),
-  bukti: async e => { const w = window.open('', '_blank'); if (!w) return toast('Izinkan pop-up untuk melihat bukti pembayaran.'); // dibuka dulu agar tidak diblokir browser
-    try { const x = await api(`/api/transaksi/${e.dataset.id}/bukti`); w.document.write(buktiHtml(x)); w.document.close(); w.focus();
-      const t = w.document.getElementById('cetak'); if (t) t.onclick = () => w.print(); } catch (x) { w.close(); toast(x.message); } },
+  lihatBuktiQris: e => bukaBuktiModal({ judul: 'Bukti Pembayaran QRIS', url: e.dataset.url }),
+  bukti: async e => {
+    const x = await api(`/api/transaksi/${e.dataset.id}/bukti`);
+    bukaBuktiModal({ judul: 'Bukti Transaksi', html: buktiHtml(x) });
+  },
   swap: () => { daftar = !daftar; route(); },
   fblogin: async () => {
     if (!FB.auth) { fbMuat().catch(() => {}); return toast('Firebase sedang dimuat. Coba tekan lagi sebentar lagi.'); }
@@ -661,14 +884,50 @@ const FORM = {
   booking: async d => { if (!d.id_layanan) return toast('Pilih Layanan terlebih dahulu.'); if (!d.jam) return toast('Pilih jam terlebih dahulu.'); const r = await api('/api/booking', 'POST', d);
     const l = D.layanan.find(x => String(x.id) === String(d.id_layanan));
     $('#hasil').innerHTML = `<div class="note"><b>Booking berhasil</b>Kode booking kamu: <b class="kode">${esc(r.kode)}</b>. Simpan kode ini. Status: menunggu konfirmasi.</div>` +
-      (U.peran === 'pelanggan' && D.bayarOnline && l && l.harga ? `<p><button type="button" class="btn" data-act="bayar" data-kode="${esc(r.kode)}">Bayar online ${rp(Math.round(promoHitung(l, d.jam).bayar * D.bayarPersen / 100))}</button> <span class="mut">atau bayar di tempat kepada kasir.</span></p>` : '<p class="mut">Pembayaran dilakukan di tempat kepada kasir.</p>');
+      (U.peran === 'pelanggan' && D.bayarOnline && l && l.harga ? `<p><button type="button" class="btn" data-act="bayar" data-kode="${esc(r.kode)}">Bayar QRIS ${rp(Math.round(promoHitung(l, d.jam).bayar * D.bayarPersen / 100))}</button> <span class="mut">atau bayar di tempat kepada kasir.</span></p>` : '<p class="mut">Pembayaran dilakukan di tempat kepada kasir.</p>');
     $('#hasil').scrollIntoView({ block: 'center', behavior: 'smooth' }); A['/booking'](); },
+  buktiQris: async (d, f) => {
+    const file = f.querySelector('[name=bukti]').files[0];
+    if (!file) return toast('Pilih foto bukti pembayaran terlebih dahulu.');
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) return toast('Format foto harus PNG, JPG, atau WEBP.');
+    const im = new Image();
+    const url = URL.createObjectURL(file);
+    im.onload = async () => {
+      URL.revokeObjectURL(url);
+      const skala = Math.min(1, 1200 / Math.max(im.width, im.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(im.width * skala);
+      c.height = Math.round(im.height * skala);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      const png = file.type === 'image/png';
+      const gambar = c.toDataURL(png ? 'image/png' : 'image/jpeg', .78);
+      if (gambar.length > 1.9e6) return toast('Foto masih terlalu besar. Pilih foto lain.');
+      try {
+        const r = await api('/api/pembayaran/' + f.dataset.id + '/bukti-qris', 'POST', { gambar });
+        toast(r.pesan);
+        tutupQris();
+        route();
+      } catch (x) { toast(x.message); }
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); toast('Foto tidak dapat dibaca.'); };
+    im.src = url;
+  },
   bayar: async d => { const r = await api('/api/transaksi', 'POST', d); kasirPanel.msg = `Pembayaran ${rp(r.total)} tercatat (${r.kode_order}).` + (r.kembalian != null ? ` Kembalian: ${rp(r.kembalian)}.` : '') + (r.potongan ? ` Potongan promo ${rp(r.potongan)} sudah diterapkan.` : ''); route(); },
   rekap: async (d, f) => { const qs = `dari=${d.dari}&sampai=${d.sampai}`; const [rk, tr, rb] = await Promise.all([api(`/api/rekap?${qs}&periode=${d.periode}`), api(`/api/transaksi?${qs}`), api(`/api/rekap/booking?${qs}`)]);
     rekapData = { rk, tr, rb }; $('#rekap').innerHTML = rekapHtml(rk, tr, true) + rekapBookingHtml(rb) + `<p class="no-print"><a class="btn s" href="/api/transaksi/ekspor?${qs}" download>Unduh Excel (CSV)</a> <button type="button" class="btn s o" data-act="cetak">Cetak / simpan PDF</button></p>`; if (window.renderRekapCharts) window.renderRekapCharts(rk, tr, rb); },
   cek: async d => { try { const r = await api('/api/booking/kode/' + encodeURIComponent(d.kode)); $('#cekhasil').innerHTML = `<div class="note">${esc(r.layanan)} dengan ${esc(r.capster)} · ${esc(r.tanggal)} ${esc(r.jam)} · <span class="st ${esc(r.status)}">${esc(r.status)}</span></div>`; } catch (e) { $('#cekhasil').innerHTML = `<div class="note">${esc(e.message)}</div>`; } },
   manual: async d => { await api('/api/booking', 'POST', d); toast('Booking ditambahkan.'); route(); },
   libur: async d => { await api('/api/libur', 'POST', d); route(); },
+  emailPreferensi: async (d, f) => { toast((await api('/api/email/preferensi', 'POST', { aktif: f.elements.aktif.checked })).pesan); route(); },
+  emailCampaign: async (d, f) => {
+    if (d.mode === 'pilih') d.recipients = [...f.elements.recipients.selectedOptions].map(o => Number(o.value));
+    else delete d.recipients;
+    if (d.mode === 'pilih' && !d.recipients.length) return toast('Pilih minimal satu pelanggan.');
+    if (!confirm('Kirim kampanye email kepada target yang dipilih?')) return;
+    const result = await api('/api/admin/email/kirim', 'POST', d);
+    toast(result.pesan);
+    route();
+  },
   password: async (d, f) => { toast((await api('/api/akun/password', 'POST', d)).pesan); f.reset(); },
   pengaturan: async d => { toast((await api('/api/admin/pengaturan', 'PUT', d)).pesan); reload(); },
   staf: async d => toast((await api('/api/admin/staf', 'POST', d)).pesan),
@@ -676,7 +935,12 @@ const FORM = {
 };
 // Foto yang gagal dimuat diganti ikon (handler inline diblokir CSP, jadi memakai listener global).
 document.addEventListener('error', e => { const i = e.target; if (i && i.tagName === 'IMG' && i.closest('.ph')) { const t = document.createElement('span'); t.innerHTML = uiIcon('scissors', 24); i.replaceWith(t); } }, true);
-document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelector('.lb')?.remove(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    document.querySelector('.lb')?.remove();
+    tutupBuktiModal();
+  }
+});
 document.addEventListener('click', e => {
   const l = e.target.closest('a[data-l]'); if (l) { e.preventDefault(); return go(l.getAttribute('href')); }
   const a = e.target.closest('[data-act]'); if (a) { e.preventDefault(); Promise.resolve(ACT[a.dataset.act]?.(a)).catch(x => toast(x.message)); }
@@ -685,7 +949,12 @@ document.addEventListener('change', e => { const f = e.target.files?.[0]; if (!f
   const png = f.type === 'image/png', im = new Image(), box = e.target.closest('label');
   im.onload = async () => { const s = Math.min(1, (png ? 600 : 1000) / Math.max(im.width, im.height)), c = document.createElement('canvas');
     c.width = im.width * s; c.height = im.height * s; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-    try { const r = await api('/api/admin/upload', 'POST', { gambar: c.toDataURL(png ? 'image/png' : 'image/jpeg', .82) }); box.querySelector('input:not([type=file])').value = r.url; toast('Gambar terunggah. Tekan Simpan.'); }
+    try { const r = await api('/api/admin/upload', 'POST', { gambar: c.toDataURL(png ? 'image/png' : 'image/jpeg', .82) });
+      const target = box.querySelector('input[name="qris_foto"]') || box.querySelector('input:not([type=file])');
+      if (!target || !r.url) throw new Error('Upload berhasil, tetapi URL gambar tidak diterima.');
+      target.value = r.url;
+      target.dispatchEvent(new Event('input', { bubbles: true }));
+      toast('Gambar terunggah. URL berhasil diisi. Tekan Simpan.'); }
     catch (x) { toast(x.message); } };
   im.onerror = () => toast('File bukan gambar yang valid.'); im.src = URL.createObjectURL(f); });
 document.addEventListener('submit', async e => { const n = e.target.dataset.form; if (!n) return; e.preventDefault();

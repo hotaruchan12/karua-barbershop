@@ -67,8 +67,47 @@ db.query(`CREATE TABLE IF NOT EXISTS transaksi (
 
 // Kolom tambahan tabel layanan untuk halaman Booking baru (kategori & perkiraan durasi).
 // Dicek lewat INFORMATION_SCHEMA agar aman di MySQL maupun MariaDB dan tidak merusak data lama.
+db.query(`CREATE TABLE IF NOT EXISTS email_marketing (
+  user_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+  token CHAR(64) NOT NULL UNIQUE,
+  subscribed TINYINT(1) NOT NULL DEFAULT 0,
+  subscribed_at DATETIME NULL,
+  unsubscribed_at DATETIME NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_email_marketing_user FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB`);
+
+db.query(`CREATE TABLE IF NOT EXISTS email_campaigns (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  judul VARCHAR(200) NOT NULL,
+  status ENUM('berhasil','sebagian','gagal') NOT NULL DEFAULT 'gagal',
+  total INT NOT NULL DEFAULT 0,
+  berhasil INT NOT NULL DEFAULT 0,
+  gagal INT NOT NULL DEFAULT 0,
+  created_by BIGINT UNSIGNED NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_email_campaign_created(created_at)
+) ENGINE=InnoDB`);
+
+db.query(`CREATE TABLE IF NOT EXISTS email_campaign_logs (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  campaign_id BIGINT UNSIGNED NOT NULL,
+  user_id BIGINT UNSIGNED NULL,
+  email VARCHAR(120) NOT NULL,
+  hasil ENUM('berhasil','gagal') NOT NULL,
+  resend_id VARCHAR(100) NULL,
+  error_message VARCHAR(500) NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_email_log_campaign FOREIGN KEY(campaign_id) REFERENCES email_campaigns(id) ON DELETE CASCADE,
+  CONSTRAINT fk_email_log_user FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE SET NULL,
+  INDEX idx_email_log_campaign(campaign_id)
+) ENGINE=InnoDB`);
+
 const adaKolom = (t, c) => db.query('SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?', [t, c]).length > 0;
 if (!adaKolom('transaksi', 'snap_token')) db.query('ALTER TABLE transaksi ADD COLUMN snap_token VARCHAR(300) NULL');
+if (!adaKolom('transaksi', 'bukti_qris')) db.query('ALTER TABLE transaksi ADD COLUMN bukti_qris VARCHAR(500) NULL');
+if (!adaKolom('transaksi', 'status_bukti')) db.query("ALTER TABLE transaksi ADD COLUMN status_bukti ENUM('belum_dikirim','menunggu_verifikasi','ditolak','diterima') NOT NULL DEFAULT 'belum_dikirim'");
+
 if (!adaKolom('layanan', 'kategori')) {
   db.query("ALTER TABLE layanan ADD COLUMN kategori VARCHAR(30) NOT NULL DEFAULT 'Rambut'");
   db.query("UPDATE layanan SET kategori='Perawatan' WHERE nama LIKE 'Creambath%' OR nama LIKE 'Warna%'"); // hanya saat kolom pertama dibuat

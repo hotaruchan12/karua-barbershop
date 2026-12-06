@@ -1,6 +1,6 @@
 import { animate, inView, stagger } from "./motion.js";
-const REVEAL_SELECTORS = [".card", ".svc", ".bk-sum"];
-const STAGGER_SELECTORS = [".grid", ".svc-list", ".bk-steps"];
+const REVEAL_SELECTORS = [".bk-sum"];
+const STAGGER_SELECTORS = [".grid", ".svc-list"];
 let animeReady = null;
 const loadAnime = () => animeReady || (animeReady = import("./anime.js"));
 

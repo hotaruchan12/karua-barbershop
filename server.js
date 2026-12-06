@@ -63,6 +63,7 @@ app.use(helmet({ crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' }
   connectSrc: ["'self'", 'https://accounts.google.com', 'https://*.googleapis.com', 'https://app.sandbox.midtrans.com', 'https://api.sandbox.midtrans.com'],
   frameSrc: ['https://accounts.google.com', 'https://www.google.com', 'https://*.firebaseapp.com', 'https://*.web.app', 'https://app.sandbox.midtrans.com', ...(FB_DOMAIN ? [FB_DOMAIN] : [])] } } }));
 app.use(express.json({ limit: '3mb' }));
+app.use(express.urlencoded({ extended: false, limit: '20kb' }));
 app.use((q, r, n) => {
   sessionReady
     .then(() => n())
@@ -272,7 +273,7 @@ app.delete('/api/libur', peran('kasir', 'admin'), wrap((q, r) => { db.prepare('D
 
 
 // ---- pembayaran & transaksi (FU-5) ----
-const TRX = `SELECT t.id,t.kode_order,t.nama_pelanggan,t.layanan,t.total,t.metode,t.status,t.uang_diterima,t.kembalian,t.snap_url,t.created_at,t.paid_at,b.kode kode_booking
+const TRX = `SELECT t.id,t.kode_order,t.nama_pelanggan,t.layanan,t.total,t.metode,t.status,t.status_bukti,t.bukti_qris,t.uang_diterima,t.kembalian,t.snap_url,t.created_at,t.paid_at,b.kode kode_booking
   FROM transaksi t LEFT JOIN booking b ON b.id=t.id_booking`;
 const TGL_TRX = 'DATE(COALESCE(t.paid_at,t.created_at))';
 const kodeOrder = kode => kode + '-' + Date.now().toString(36).toUpperCase() + crypto.randomBytes(2).toString('hex').toUpperCase();
@@ -299,35 +300,31 @@ app.post('/api/midtrans/notifikasi', wrap((q, r) => {
   terapkanStatus(trx, n); r.json({ pesan: 'ok' });
 }));
 
-// Pelanggan membayar booking miliknya secara online melalui Midtrans Snap Embed.
-app.post('/api/pembayaran/online', peran('pelanggan'), wrap(async (q, r) => {
-  const clientKey = process.env.MIDTRANS_CLIENT_KEY;
-  if (!bayar.aktif() || !clientKey) return r.status(503).json({ pesan: 'Pembayaran online belum dikonfigurasi. Silakan bayar di tempat kepada kasir.' });
+// Pelanggan membuat tagihan QRIS statis untuk booking miliknya.
+app.post('/api/pembayaran/online', peran('pelanggan'), wrap((q, r) => {
   const u = q.session.user;
   const b = db.prepare('SELECT b.id,b.kode,b.status,b.jam,b.nama_pelanggan,l.nama layanan,l.harga,l.kategori FROM booking b JOIN layanan l ON l.id=b.id_layanan WHERE b.kode=? AND b.id_pelanggan=?')
     .get(bersih(q.body.kode, 12).toUpperCase(), u.id);
+
   if (!b) return r.status(404).json({ pesan: 'Booking tidak ditemukan.' });
   if (['batal', 'selesai'].includes(b.status)) return r.status(400).json({ pesan: 'Booking ini tidak dapat dibayar.' });
   if (!b.harga) return r.status(400).json({ pesan: 'Harga layanan ini menyesuaikan. Silakan bayar di tempat.' });
-  if (db.prepare("SELECT 1 FROM transaksi WHERE id_booking=? AND status='berhasil'").get(b.id)) return r.status(409).json({ pesan: 'Booking ini sudah dibayar.' });
-
-  const batasToken = new Date(Date.now() - 20 * 36e5).toLocaleString('sv-SE', { timeZone: TZ });
-  const lama = db.prepare("SELECT snap_token FROM transaksi WHERE id_booking=? AND status='menunggu' AND metode='online' AND snap_token IS NOT NULL AND created_at > ? ORDER BY id DESC LIMIT 1")
-    .get(b.id, batasToken);
-  if (lama) return r.json({ token: lama.snap_token, clientKey, production: process.env.MIDTRANS_IS_PRODUCTION === 'true' });
-
-  const total = bayar.totalOnline(promo.hitung(b, b.jam).bayar), order = kodeOrder(b.kode);
-  const id = db.prepare("INSERT INTO transaksi(kode_order,id_booking,id_pelanggan,nama_pelanggan,layanan,total,metode,status,created_at) VALUES(?,?,?,?,?,?,'online','menunggu',?)")
-    .run(order, b.id, u.id, b.nama_pelanggan, b.layanan, total, sekarang()).lastInsertRowid;
-  try {
-    const email = (db.prepare('SELECT email FROM users WHERE id=?').get(u.id) || {}).email;
-    const snap = await bayar.snapBuat({ orderId: order, total, nama: b.nama_pelanggan, email, namaItem: b.layanan, kembaliUrl: SITE + '/dashboard' });
-    db.prepare('UPDATE transaksi SET snap_token=?,snap_url=? WHERE id=?').run(snap.token, snap.redirect_url, id);
-    r.json({ token: snap.token, clientKey, production: process.env.MIDTRANS_IS_PRODUCTION === 'true' });
-  } catch (e) {
-    db.prepare('DELETE FROM transaksi WHERE id=?').run(id);
-    throw e;
+  if (db.prepare("SELECT 1 FROM transaksi WHERE id_booking=? AND status='berhasil'").get(b.id)) {
+    return r.status(409).json({ pesan: 'Booking ini sudah dibayar.' });
   }
+
+  const qr = db.prepare("SELECT nilai FROM pengaturan WHERE kunci='qris_foto'").get();
+  if (!qr || !qr.nilai) return r.status(503).json({ pesan: 'QRIS Karua belum tersedia. Silakan hubungi kasir.' });
+
+  const lama = db.prepare("SELECT id,kode_order,total,status_bukti FROM transaksi WHERE id_booking=? AND status='menunggu' AND metode='qris' ORDER BY id DESC LIMIT 1").get(b.id);
+  if (lama) return r.json({ id: lama.id, kode_order: lama.kode_order, total: lama.total, qr_url: qr.nilai, status_bukti: lama.status_bukti });
+
+  const total = bayar.totalOnline(promo.hitung(b, b.jam).bayar);
+  const order = kodeOrder(b.kode);
+  const id = db.prepare("INSERT INTO transaksi(kode_order,id_booking,id_pelanggan,nama_pelanggan,layanan,total,metode,status,created_at) VALUES(?,?,?,?,?,?,'qris','menunggu',?)")
+    .run(order, b.id, u.id, b.nama_pelanggan, b.layanan, total, sekarang()).lastInsertRowid;
+
+  r.json({ id, kode_order: order, total, qr_url: qr.nilai, status_bukti: 'belum_dikirim' });
 }));
 
 // Cek status ke Midtrans (berguna di lokal karena webhook tidak bisa menjangkau localhost).
@@ -382,8 +379,10 @@ function filterTrx(q) {
   return { w, a, dari, sampai };
 }
 app.get('/api/transaksi', peran('kasir', 'admin'), wrap((q, r) => {
-  const f = filterTrx(q), rows = db.prepare(`${TRX} WHERE ${f.w} ORDER BY t.id DESC LIMIT 1000`).all(...f.a);
-  const ok = rows.filter(x => x.status === 'berhasil'), per = m => ok.filter(x => x.metode === m).reduce((s, x) => s + x.total, 0);
+  const f = filterTrx(q);
+  const rows = db.prepare(`${TRX} WHERE (${f.w}) OR (t.metode='qris' AND t.status='menunggu' AND t.status_bukti='menunggu_verifikasi') ORDER BY t.id DESC LIMIT 1000`).all(...f.a);
+  const ok = db.prepare(`${TRX} WHERE ${f.w} AND t.status='berhasil' ORDER BY t.id DESC LIMIT 1000`).all(...f.a);
+  const per = m => ok.filter(x => x.metode === m).reduce((s, x) => s + x.total, 0);
   r.json({ dari: f.dari, sampai: f.sampai, rows, ringkasan: { jumlah: ok.length, total: ok.reduce((s, x) => s + x.total, 0), tunai: per('tunai'), qris: per('qris'),
     online: ok.filter(x => !['tunai', 'qris'].includes(x.metode)).reduce((s, x) => s + x.total, 0) } });
 }));
@@ -510,13 +509,259 @@ app.post('/api/admin/upload', peran('admin'), wrap(async (q, r) => {
   const hasil = await put(nama, buf, {
     access: 'public',
     contentType: 'image/' + m[1],
-    storeId: process.env.BLOB_STORE_ID
+    storeId: process.env.BLOB_STORE_ID,
+    oidcToken: process.env.VERCEL_OIDC_TOKEN
   });
 
   r.json({ url: hasil.url });
 }));
 
-// ---- admin (FU-3..FU-6) ----
+// Pelanggan mengunggah bukti pembayaran QRIS.
+app.post('/api/pembayaran/:id/bukti-qris', peran('pelanggan'), wrap(async (q, r) => {
+  const u = q.session.user;
+  const trx = db.prepare('SELECT * FROM transaksi WHERE id=? AND id_pelanggan=?')
+    .get(q.params.id, u.id);
+
+  if (!trx) return r.status(404).json({ pesan: 'Transaksi tidak ditemukan.' });
+  if (trx.metode !== 'qris' || trx.status !== 'menunggu') {
+    return r.status(400).json({ pesan: 'Transaksi ini tidak menerima bukti QRIS.' });
+  }
+  if (trx.status_bukti === 'menunggu_verifikasi') {
+    return r.status(409).json({ pesan: 'Bukti pembayaran sedang menunggu verifikasi kasir.' });
+  }
+
+  const m = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(q.body.gambar || ''));
+  if (!m) return r.status(400).json({ pesan: 'Gambar harus PNG, JPEG, atau WEBP.' });
+
+  const buf = Buffer.from(m[2], 'base64');
+  if (!buf.length || buf.length > 1.4e6) {
+    return r.status(400).json({ pesan: 'Gambar kosong atau terlalu besar (maks. ±1,4 MB).' });
+  }
+  if (!TIPE[m[1]].some(sig => sig.every((b, i) => buf[i] === b)) ||
+      (m[1] === 'webp' && buf.toString('ascii', 8, 12) !== 'WEBP')) {
+    return r.status(400).json({ pesan: 'Isi file tidak sesuai tipe gambar.' });
+  }
+
+  const ekstensi = m[1] === 'jpeg' ? 'jpg' : m[1];
+  const nama = 'karua-areum/bukti-qris/' + crypto.randomBytes(16).toString('hex') + '.' + ekstensi;
+  const hasil = await put(nama, buf, {
+    access: 'public',
+    contentType: 'image/' + m[1],
+    storeId: process.env.BLOB_STORE_ID,
+    oidcToken: process.env.VERCEL_OIDC_TOKEN
+  });
+
+  db.prepare("UPDATE transaksi SET bukti_qris=?,status_bukti='menunggu_verifikasi' WHERE id=? AND id_pelanggan=? AND status='menunggu'")
+    .run(hasil.url, trx.id, u.id);
+
+  r.json({ pesan: 'Bukti pembayaran berhasil dikirim dan menunggu verifikasi kasir.' });
+}));
+
+// Kasir/admin memverifikasi bukti pembayaran QRIS pelanggan.
+app.post('/api/pembayaran/:id/verifikasi', peran('kasir', 'admin'), wrap((q, r) => {
+  const aksi = bersih(q.body.aksi, 10);
+  if (!['terima', 'tolak'].includes(aksi)) {
+    return r.status(400).json({ pesan: 'Aksi verifikasi tidak valid.' });
+  }
+
+  const trx = db.prepare('SELECT * FROM transaksi WHERE id=?').get(q.params.id);
+  if (!trx || trx.metode !== 'qris' || trx.status !== 'menunggu' ||
+      trx.status_bukti !== 'menunggu_verifikasi' || !trx.bukti_qris) {
+    return r.status(409).json({ pesan: 'Bukti QRIS tidak ditemukan atau sudah diproses.' });
+  }
+
+  if (aksi === 'tolak') {
+    db.prepare("UPDATE transaksi SET status_bukti='ditolak' WHERE id=? AND status='menunggu' AND status_bukti='menunggu_verifikasi'")
+      .run(trx.id);
+    return r.json({ pesan: 'Bukti pembayaran ditolak. Pelanggan dapat mengunggah ulang.' });
+  }
+
+  const waktu = sekarang();
+  const hasil = db.prepare("UPDATE transaksi SET status='berhasil',status_bukti='diterima',paid_at=?,id_kasir=? WHERE id=? AND status='menunggu' AND status_bukti='menunggu_verifikasi'")
+    .run(waktu, q.session.user.id, trx.id);
+
+  if (!hasil.changes) return r.status(409).json({ pesan: 'Transaksi sudah diproses.' });
+
+  if (trx.id_booking) {
+    db.prepare("UPDATE booking SET status='dikonfirmasi' WHERE id=? AND status='menunggu'")
+      .run(trx.id_booking);
+  }
+
+  r.json({ pesan: 'Pembayaran QRIS berhasil diverifikasi.' });
+}));
+
+
+// ---- Email Marketing Karua ----
+const emailEscape = value => String(value ?? '').replace(/[&<>"']/g, c => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[c]));
+
+const emailPrefEnsure = id => {
+  let pref = db.prepare('SELECT * FROM email_marketing WHERE user_id=?').get(id);
+  if (!pref) {
+    db.prepare('INSERT IGNORE INTO email_marketing(user_id,token) VALUES(?,?)')
+      .run(id, crypto.randomBytes(32).toString('hex'));
+    pref = db.prepare('SELECT * FROM email_marketing WHERE user_id=?').get(id);
+  }
+  return pref;
+};
+
+app.get('/api/email/preferensi', peran('pelanggan'), wrap((q, r) => {
+  const pref = emailPrefEnsure(q.session.user.id);
+  r.json({ aktif: !!pref.subscribed });
+}));
+
+app.post('/api/email/preferensi', peran('pelanggan'), wrap((q, r) => {
+  const id = q.session.user.id;
+  emailPrefEnsure(id);
+  const aktif = q.body.aktif === true || q.body.aktif === 'true' || q.body.aktif === 1;
+  if (aktif) {
+    db.prepare(`UPDATE email_marketing SET subscribed=1, subscribed_at=NOW(),
+      unsubscribed_at=NULL WHERE user_id=?`).run(id);
+  } else {
+    db.prepare(`UPDATE email_marketing SET subscribed=0, unsubscribed_at=NOW()
+      WHERE user_id=?`).run(id);
+  }
+  r.json({ pesan: aktif ? 'Langganan email promosi diaktifkan.' : 'Langganan email promosi dihentikan.' });
+}));
+
+// Halaman konfirmasi berhenti berlangganan.
+app.get('/email/berhenti', wrap((q, r) => {
+  const token = bersih(q.query.token, 64);
+  if (!/^[a-f0-9]{64}$/.test(token)) return r.status(400).send('Tautan berhenti berlangganan tidak valid.');
+  const pref = db.prepare('SELECT u.email FROM email_marketing m JOIN users u ON u.id=m.user_id WHERE m.token=?').get(token);
+  if (!pref) return r.status(404).send('Tautan tidak ditemukan atau sudah tidak berlaku.');
+  r.type('html').send(`<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Berhenti Berlangganan</title><body style="font-family:Arial,sans-serif;max-width:520px;margin:12vh auto;padding:24px;color:#30231b"><h2>Berhenti Berlangganan</h2><p>Konfirmasi untuk menghentikan email promosi Karua Barbershop ke ${emailEscape(pref.email)}.</p><form method="post" action="/email/berhenti"><input type="hidden" name="token" value="${token}"><button style="padding:12px 18px;border:0;border-radius:8px;background:#6b4c37;color:white;cursor:pointer">Berhenti Berlangganan</button></form></body></html>`);
+}));
+
+app.post('/email/berhenti', wrap((q, r) => {
+  const token = bersih(q.body.token || q.query.token, 64);
+  if (!/^[a-f0-9]{64}$/.test(token)) return r.status(400).send('Tautan tidak valid.');
+  const result = db.prepare(`UPDATE email_marketing SET subscribed=0,
+    unsubscribed_at=NOW() WHERE token=?`).run(token);
+  if (!result.changes) return r.status(404).send('Tautan tidak ditemukan.');
+  r.type('html').send('<!doctype html><html lang="id"><meta charset="utf-8"><title>Selesai</title><body style="font-family:Arial,sans-serif;max-width:520px;margin:12vh auto;padding:24px;color:#30231b"><h2>Berhasil Berhenti Berlangganan</h2><p>Email promosi Karua Barbershop tidak akan dikirim lagi ke alamat email ini.</p></body></html>');
+}));
+
+app.get('/api/admin/email/pelanggan', peran('admin'), wrap((q, r) => {
+  const rows = db.prepare(`SELECT u.id,u.nama,u.email,
+    EXISTS(SELECT 1 FROM booking b WHERE b.id_pelanggan=u.id) AS pernah_booking
+    FROM users u JOIN email_marketing m ON m.user_id=u.id
+    WHERE u.peran='pelanggan' AND m.subscribed=1 AND m.unsubscribed_at IS NULL
+    ORDER BY u.nama`).all();
+  r.json(rows);
+}));
+
+app.get('/api/admin/email/riwayat', peran('admin'), wrap((q, r) => {
+  r.json(db.prepare(`SELECT id,judul,status,total,berhasil,gagal,created_at
+    FROM email_campaigns ORDER BY id DESC LIMIT 15`).all());
+}));
+
+app.post('/api/admin/email/kirim', peran('admin'), wrap(async (q, r) => {
+  const apiKey = process.env.RESEND_API_KEY;
+  const from = process.env.RESEND_FROM_EMAIL || process.env.EMAIL_FROM;
+  if (!apiKey || !from) return r.status(503).json({
+    pesan: 'Email belum dikonfigurasi. Atur RESEND_API_KEY dan RESEND_FROM_EMAIL terlebih dahulu.'
+  });
+
+  const subject = bersih(q.body.subject, 180);
+  const body = bersih(q.body.body, 6000);
+  const mode = bersih(q.body.mode, 30);
+  if (!subject || !body) return r.status(400).json({ pesan: 'Judul dan isi email wajib diisi.' });
+  if (!['semua','pernah_booking','belum_booking','pilih'].includes(mode))
+    return r.status(400).json({ pesan: 'Target penerima tidak valid.' });
+
+  let sql = `SELECT u.id,u.nama,u.email,m.token FROM users u
+    JOIN email_marketing m ON m.user_id=u.id
+    WHERE u.peran='pelanggan' AND m.subscribed=1 AND m.unsubscribed_at IS NULL`;
+  let args = [];
+
+  if (mode === 'pernah_booking') {
+    sql += ' AND EXISTS(SELECT 1 FROM booking b WHERE b.id_pelanggan=u.id)';
+  } else if (mode === 'belum_booking') {
+    sql += ' AND NOT EXISTS(SELECT 1 FROM booking b WHERE b.id_pelanggan=u.id)';
+  } else if (mode === 'pilih') {
+    const ids = [...new Set((Array.isArray(q.body.recipients) ? q.body.recipients : [])
+      .map(Number).filter(id => Number.isSafeInteger(id) && id > 0))];
+    if (!ids.length) return r.status(400).json({ pesan: 'Pilih minimal satu pelanggan.' });
+    sql += ` AND u.id IN (${ids.map(() => '?').join(',')})`;
+    args = ids;
+  }
+
+  sql += ' ORDER BY u.id';
+  const recipients = db.prepare(sql).all(...args);
+  if (!recipients.length) return r.status(400).json({ pesan: 'Tidak ada pelanggan yang memenuhi target tersebut.' });
+  if (recipients.length > 500) return r.status(400).json({
+    pesan: 'Target melebihi 500 penerima. Silakan gunakan segmen atau pilih sebagian pelanggan.'
+  });
+
+  const campaignId = db.prepare(`INSERT INTO email_campaigns
+    (judul,status,total,created_by) VALUES(?,'gagal',?,?)`)
+    .run(subject, recipients.length, q.session.user.id).lastInsertRowid;
+
+  const htmlBody = body.split(/\r?\n/).map(line => emailEscape(line))
+    .join('<br>');
+
+  let berhasil = 0, gagal = 0;
+  for (let start = 0; start < recipients.length; start += 100) {
+    const batch = recipients.slice(start, start + 100);
+    const payload = batch.map(user => {
+      const unsubscribe = `${SITE}/email/berhenti?token=${user.token}`;
+      return {
+        from,
+        to: [user.email],
+        subject,
+        html: `<div style="font-family:Arial,sans-serif;line-height:1.7;color:#30231b"><p>Halo ${emailEscape(user.nama)},</p><div>${htmlBody}</div><hr style="border:0;border-top:1px solid #e8dfd1;margin:28px 0"><p style="font-size:12px;color:#786b60">Karua Barbershop · Makassar<br><a href="${unsubscribe}">Berhenti berlangganan email promosi</a></p></div>`,
+        text: `Halo ${user.nama},\n\n${body}\n\nBerhenti berlangganan: ${unsubscribe}`,
+        headers: {
+          'List-Unsubscribe': `<${unsubscribe}>`,
+          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
+        }
+      };
+    });
+
+    let responseOk = false, responseData = [], errorMessage = '';
+    try {
+      const response = await fetch('https://api.resend.com/emails/batch', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+          'Idempotency-Key': `karua-campaign-${campaignId}-${start / 100}`
+        },
+        body: JSON.stringify(payload)
+      });
+      const result = await response.json().catch(() => ({}));
+      responseOk = response.ok;
+      responseData = Array.isArray(result.data) ? result.data : [];
+      if (!response.ok) errorMessage = bersih(result.message || result.name || 'Pengiriman ditolak Resend.', 500);
+    } catch (error) {
+      errorMessage = bersih(error.message || 'Koneksi ke layanan email gagal.', 500);
+    }
+
+    batch.forEach((user, index) => {
+      const ok = responseOk;
+      if (ok) berhasil++; else gagal++;
+      db.prepare(`INSERT INTO email_campaign_logs
+        (campaign_id,user_id,email,hasil,resend_id,error_message)
+        VALUES(?,?,?,?,?,?)`).run(
+          campaignId, user.id, user.email, ok ? 'berhasil' : 'gagal',
+          responseData[index]?.id || null, ok ? null : errorMessage
+        );
+    });
+  }
+
+  const status = gagal === 0 ? 'berhasil' : berhasil === 0 ? 'gagal' : 'sebagian';
+  db.prepare('UPDATE email_campaigns SET status=?,berhasil=?,gagal=? WHERE id=?')
+    .run(status, berhasil, gagal, campaignId);
+
+  r.json({
+    pesan: `Kampanye selesai diproses. Berhasil: ${berhasil}, gagal: ${gagal}.`,
+    berhasil, gagal
+  });
+}));
+
+
 app.get('/api/admin/capster', peran('admin'), wrap((q, r) => r.json(db.prepare('SELECT * FROM capster').all()))); // termasuk yang nonaktif
 const T = { layanan: ['nama', 'harga', 'keterangan', 'kategori', 'durasi'], promo: ['judul', 'deskripsi'], produk: ['nama', 'deskripsi'], galeri: ['judul', 'kategori', 'foto'],
   model_rambut: ['nama', 'gambar', 'bentuk'], capster: ['nama', 'keahlian', 'pengalaman', 'foto', 'aktif'] };
@@ -528,9 +773,11 @@ app.get('/api/ringkasan', peran('admin'), wrap((q, r) => r.json({
   total: db.prepare('SELECT COUNT(*) n FROM booking').get().n,
   omzetHariIni: +db.prepare("SELECT COALESCE(SUM(total),0) n FROM transaksi WHERE status='berhasil' AND DATE(COALESCE(paid_at,created_at))=?").get(hariIni()).n })));
 app.put('/api/admin/pengaturan', peran('admin'), wrap((q, r) => {
-  for (const k of ['wa', 'maps', 'ig', 'tiktok', 'alamat']) if (k in q.body) {
-    const v = bersih(q.body[k], 300); if (k !== 'wa' && k !== 'alamat' && !/^https:\/\//.test(v)) return r.status(400).json({ pesan: k + ' harus berupa tautan https.' });
-    db.prepare('INSERT INTO pengaturan(kunci,nilai) VALUES(?,?) ON DUPLICATE KEY UPDATE nilai=VALUES(nilai)').run(k, v); }
+  for (const k of ['wa', 'maps', 'ig', 'tiktok', 'alamat', 'qris_foto']) if (k in q.body) {
+    const v = bersih(q.body[k], k === 'qris_foto' ? 500 : 300);
+    if (k !== 'wa' && k !== 'alamat' && v && !urlOk(v)) return r.status(400).json({ pesan: k + ' harus berupa tautan https yang valid.' });
+    db.prepare('INSERT INTO pengaturan(kunci,nilai) VALUES(?,?) ON DUPLICATE KEY UPDATE nilai=VALUES(nilai)').run(k, v);
+  }
   r.json({ pesan: 'Tersimpan.' });
 }));
 app.post('/api/admin/staf', peran('admin'), wrap((q, r) => {
